@@ -17,7 +17,7 @@ export function createPlasmaOrb() {
 
   // Hauptkugel mit verformter Oberfläche
   const core = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(1, 96),
+    new THREE.IcosahedronGeometry(1, 36), // fein genug für eine glatte Kugel, ein Siebtel der Rechenarbeit
     new THREE.ShaderMaterial({
       uniforms,
       transparent: true,

@@ -11,8 +11,10 @@ import { createGlobeOrb } from './orbs/globe.js';
 const ORBS = { plasma: createPlasmaOrb, holo: createGlobeOrb };
 
 export function createScene(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' });
+  // Sparsam rechnen, damit der Laptop kühl bleibt: volle Pixelzahl reicht (kein 2×),
+  // Leuchteffekt in halber Auflösung, höchstens 30 Bilder pro Sekunde.
+  renderer.setPixelRatio(1);
   renderer.setClearColor(0x000000, 0);
 
   const scene = new THREE.Scene();
@@ -55,6 +57,7 @@ export function createScene(canvas) {
     const { clientWidth: w, clientHeight: h } = canvas;
     renderer.setSize(w, h, false);
     composer.setSize(w, h);
+    bloom.setSize(Math.round(w / 2), Math.round(h / 2)); // Leuchteffekt in halber Auflösung
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
@@ -68,7 +71,12 @@ export function createScene(canvas) {
     pointerY = e.clientY / window.innerHeight - 0.5;
   });
 
-  function frame() {
+  const FRAME_MS = 1000 / 30;
+  let lastFrame = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (now - lastFrame < FRAME_MS - 2) return; // Bild auslassen
+    lastFrame = now;
     const speed = reduceMotion.matches ? 0.15 : 1;
     const t = ((performance.now() - start) / 1000) * speed;
     level += (target - level) * 0.15;
@@ -82,7 +90,6 @@ export function createScene(canvas) {
     camera.position.y += (-pointerY * 0.4 - camera.position.y) * 0.03;
     camera.lookAt(0, -0.45, 0); // Kugel etwas über der Mitte, Platz für die Sprachwelle
     composer.render();
-    requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
