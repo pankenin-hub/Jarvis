@@ -43,8 +43,9 @@ function createWindow() {
 app.whenReady().then(() => {
   // Welcher Grafikchip rendert? (Intel oder NVIDIA) – steht im Protokoll
   app.getGPUInfo('complete').then((g) => {
-    const aux = g.auxAttributes || {};
-    console.log(`[Jarvis] Grafik: ${aux.glRenderer || '?'} (${aux.glVendor || '?'})`);
+    const dev = (g.gpuDevice || []).find((d) => d.active) || (g.gpuDevice || [])[0] || {};
+    const name = { 0x10de: 'NVIDIA', 0x8086: 'Intel', 0x1002: 'AMD' }[dev.vendorId] || `Hersteller ${dev.vendorId}`;
+    console.log(`[Jarvis] Grafik: ${name}${dev.deviceString ? ' – ' + dev.deviceString : ''}`);
   }).catch(() => {});
   const config = loadConfig();
 
