@@ -24,5 +24,8 @@ contextBridge.exposeInMainWorld('jarvis', {
   onTheme: (fn) => ipcRenderer.on('ui:theme', (_e, t) => fn(t)),
   onPreview: (fn) => ipcRenderer.on('ui:preview', (_e, p) => fn(p)),
   onPreviewClose: (fn) => ipcRenderer.on('ui:preview-close', (_e, id) => fn(id)),
+  onWebOpen: (fn) => ipcRenderer.on('web:open', (_e, p) => fn(p)),
+  onWebSize: (fn) => ipcRenderer.on('web:size', (_e, m) => fn(m)),
+  onWebClose: (fn) => ipcRenderer.on('web:close', () => fn()),
   onSpeaking: (fn) => ipcRenderer.on('tts:state', (_e, on) => fn(on)),
 });

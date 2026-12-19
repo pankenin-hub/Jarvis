@@ -36,8 +36,19 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      webviewTag: true, // eingebauter Jarvis-Browser
     },
   });
+  // Eingebauter Browser: jede Seite sicher abschotten (kein Node, eigenes Profil, unser Wisch-Skript)
+  win.webContents.on('will-attach-webview', (_e, prefs, params) => {
+    delete prefs.preloadURL;
+    prefs.preload = path.join(__dirname, 'web-preload.js');
+    prefs.nodeIntegration = false;
+    prefs.contextIsolation = true;
+    prefs.sandbox = true;
+    params.partition = 'persist:jarvis-web';
+  });
+  win.webContents.on('did-attach-webview', (_e, wc) => require('./webbrowser').attach(wc));
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   return win;
 }
@@ -114,6 +125,7 @@ app.whenReady().then(() => {
 
   const win = createWindow();
   const send = (ch, ...args) => !win.isDestroyed() && win.webContents.send(ch, ...args);
+  require('./webbrowser').init(send);
 
   let previews = []; // offene Vorschaufenster { id, name }
   let speaker = null; // spricht die Antwort Satz für Satz, während Claude noch schreibt

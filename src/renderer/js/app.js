@@ -5,6 +5,7 @@ import { createMicMeter } from './voice.js';
 import { showPreview, closePreview } from './preview.js';
 import { DEMO } from './demo.js';
 import { weatherInfo } from './weather-codes.js';
+import { openWeb, sizeWeb, close as closeWeb } from './webpanel.js';
 
 // In der App kommt `window.jarvis` aus dem Hauptprozess. Im normalen Browser
 // (z. B. zum Testen) gibt es das nicht: dann zeigen wir Beispieldaten.
@@ -410,6 +411,11 @@ if (api.onDelta) {
   if (api.onPreview) {
     api.onPreview((p) => showPreview(p));
     api.onPreviewClose((id) => closePreview(id));
+  }
+  if (api.onWebOpen) {
+    api.onWebOpen((p) => openWeb(p.url));
+    api.onWebSize((m) => sizeWeb(m));
+    api.onWebClose(() => closeWeb());
   }
   api.onSpeaking((on) => {
     speaking = on;

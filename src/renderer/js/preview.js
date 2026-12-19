@@ -4,6 +4,7 @@
 const CORNERS = ['bottom-right', 'bottom-left', 'top-right', 'top-left'];
 // Ganze Seiten (Arbeitsblätter) sind hoch: rechts zuerst, dann links
 const PAGE_CORNERS = ['top-right', 'top-left'];
+import { isWebOpen } from './webpanel.js';
 const open = new Map(); // id → { el, corner }
 
 const PAGE_CSS = `
@@ -25,7 +26,9 @@ function freeCorner(list = CORNERS) {
 export function showPreview({ id, name, kind, html, pages, file }) {
   const isPage = kind === 'images' || kind === 'page';
   if (open.size >= (isPage ? 2 : 4)) closePreview([...open.keys()][0]);
-  const corner = freeCorner(isPage ? PAGE_CORNERS : CORNERS);
+  // Ist links der Browser offen, bleiben Fenster auf der rechten Seite
+  const right = (l) => l.filter((c) => c.endsWith('right'));
+  const corner = freeCorner(isWebOpen() ? right(isPage ? PAGE_CORNERS : CORNERS) : isPage ? PAGE_CORNERS : CORNERS);
   const el = document.createElement('section');
   el.className = `preview ${corner}${isPage ? ' a4' : ''}`;
   el.setAttribute('aria-label', `Vorschau: ${name}`);

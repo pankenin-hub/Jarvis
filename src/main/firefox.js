@@ -154,6 +154,33 @@ async function read() {
 // Knöpfe, bei denen etwas Verbindliches passiert: nur nach ausdrücklicher Bestätigung von Eric
 const RISKY = /kauf|bestell|bezahl|zahlungspflichtig|checkout|kasse|warenkorb|abonn|buchen|absenden|abschicken|senden|send|submit|post|veröffentlich|anmelden|einloggen|login|log in|sign in|registrier|passwort|löschen|delete|kündig|bestätig|pay|buy|order/i;
 
+const SEARCH_HOSTS = /(^|\.)(duckduckgo\.com|google\.[a-z.]+|bing\.com|youtube\.com|wikipedia\.org|ecosia\.org|startpage\.com|spotify\.com)$/i;
+// Prüft im Seitenkontext, ob Feld Nr. n ein Suchfeld ist (dann darf Jarvis frei abschicken)
+const isSearchJs = (n) => `(() => { if (${SEARCH_HOSTS}.test(location.hostname) && /^(\\/|\\/search|\\/results|\\/wiki\\/.*)?$/.test(location.pathname)) return true; const el = document.querySelector('[data-jarvis="${Number(n)}"]'); const f = el && el.form; return !!el && (el.type === 'search' || el.getAttribute('role') === 'searchbox' || /such|search|query|^q$/i.test((el.name || '') + ' ' + (el.placeholder || '') + ' ' + (el.getAttribute('aria-label') || '')) || (f && f.getAttribute('role') === 'search')); })()`;
+const labelJs = (n) => `(() => { const el = document.querySelector('[data-jarvis="${Number(n)}"]'); if (!el) return null; return (el.getAttribute('aria-label') || el.innerText || el.value || el.title || '').trim().slice(0, 80) + ' ' + (el.type === 'submit' ? 'submit' : ''); })()`;
+const clickJs = (n) => `(() => { const el = document.querySelector('[data-jarvis="${Number(n)}"]'); el.scrollIntoView({block:'center'}); el.click(); return 'ok'; })()`;
+const fillJs = (n, text) => `(() => {
+    const el = document.querySelector('[data-jarvis="${Number(n)}"]');
+    if (!el) return 'nicht gefunden';
+    if (el.type === 'password') return 'passwort';
+    el.focus();
+    if (el.isContentEditable) el.textContent = ${JSON.stringify(String(text))};
+    else { const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set; set.call(el, ${JSON.stringify(String(text))}); }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return 'ok';
+  })()`;
+const submitFormJs = (n) => `(() => { const el = document.querySelector('[data-jarvis="${Number(n)}"]'); const f = el && el.form; if (f) { f.requestSubmit ? f.requestSubmit() : f.submit(); } return 'ok'; })()`;
+const scrollJs = (direction) => { const dy = { down: 0.8, up: -0.8, top: -1e6, bottom: 1e6 }[direction] || 0.8; return `window.scrollBy({ top: ${Math.abs(dy) > 10 ? dy : `innerHeight * ${dy}`}, behavior: 'smooth' }), 'ok'`; };
+function searchUrl(query, site = 'web') {
+  const q = encodeURIComponent(query);
+  return {
+    web: `https://duckduckgo.com/?q=${q}`,
+    youtube: `https://www.youtube.com/results?search_query=${q}`,
+    wikipedia: `https://de.wikipedia.org/w/index.php?search=${q}`,
+  }[site] || `https://duckduckgo.com/?q=${q}`;
+}
+
 async function click(n, confirmed) {
   const label = await evaluate(`(() => { const el = document.querySelector('[data-jarvis="${Number(n)}"]'); if (!el) return null; return (el.getAttribute('aria-label') || el.innerText || el.value || el.title || '').trim().slice(0, 80) + ' ' + (el.type === 'submit' ? 'submit' : ''); })()`);
   if (label === null) throw new Error('Element nicht gefunden – Seite bitte neu lesen');
@@ -181,7 +208,6 @@ async function type(n, text, submit, confirmed) {
   if (r !== 'ok') throw new Error('Feld nicht gefunden – Seite bitte neu lesen');
   if (submit) {
     // Suchfelder darf Jarvis frei abschicken, alles andere (Formulare) nur nach Bestätigung
-    const SEARCH_HOSTS = /(^|\.)(duckduckgo\.com|google\.[a-z.]+|bing\.com|youtube\.com|wikipedia\.org|ecosia\.org|startpage\.com|spotify\.com)$/i;
     const isSearch = await evaluate(`(() => { if (${SEARCH_HOSTS}.test(location.hostname) && /^(\\/|\\/search|\\/results|\\/wiki\\/.*)?$/.test(location.pathname)) return true; const el = document.querySelector('[data-jarvis="${Number(n)}"]'); const f = el && el.form; return !!el && (el.type === 'search' || el.getAttribute('role') === 'searchbox' || /such|search|query|^q$/i.test((el.name || '') + ' ' + (el.placeholder || '') + ' ' + (el.getAttribute('aria-label') || '')) || (f && f.getAttribute('role') === 'search')); })()`);
     if (!isSearch && !confirmed) throw new Error('Text ist eingetragen, aber noch nicht abgeschickt: Das ist kein Suchfeld. Frag zuerst nach und schicke erst nach klarer Zustimmung mit confirmed=true ab.');
     const ctx = await ensure();
@@ -230,4 +256,6 @@ function stop() {
   } catch {}
 }
 
-module.exports = { open, search, read, click, type, scroll, back, placeWindow, stop };
+module.exports = { open, search, read, click, type, scroll, back, placeWindow, stop,
+  // gemeinsam mit dem eingebauten Jarvis-Browser genutzt
+  READ_JS, RISKY, isSearchJs, labelJs, clickJs, fillJs, submitFormJs, scrollJs, searchUrl };
