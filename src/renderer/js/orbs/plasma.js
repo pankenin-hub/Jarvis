@@ -107,7 +107,8 @@ export function createPlasmaOrb() {
         }`,
     })
   );
-  group.add(sparks);
+  // Funken auf Erics Wunsch ausgeblendet (2026-12-19); zum Wiedereinschalten diese Zeile aktivieren:
+  // group.add(sparks);
 
   return {
     object: group,

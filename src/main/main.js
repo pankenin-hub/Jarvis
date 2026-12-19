@@ -41,6 +41,11 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  // Welcher Grafikchip rendert? (Intel oder NVIDIA) – steht im Protokoll
+  app.getGPUInfo('complete').then((g) => {
+    const aux = g.auxAttributes || {};
+    console.log(`[Jarvis] Grafik: ${aux.glRenderer || '?'} (${aux.glVendor || '?'})`);
+  }).catch(() => {});
   const config = loadConfig();
 
   ipcMain.handle('config:get', () => ({
