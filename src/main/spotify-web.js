@@ -96,7 +96,17 @@ async function api(config, url) {
   const token = await accessToken(config);
   const r = await fetch(`https://api.spotify.com/v1${url}`, { headers: { Authorization: `Bearer ${token}` } });
   if (r.status === 204) return null;
-  if (!r.ok) throw new Error(`Spotify-Fehler ${r.status}`);
+  if (!r.ok) {
+    let detail = '';
+    try {
+      const j = await r.json();
+      detail = (j.error && (j.error.message || j.error)) || '';
+    } catch {}
+    console.error(`[Jarvis] Spotify ${url.split('?')[0]}: ${r.status} ${detail}`);
+    if (r.status === 403)
+      throw new Error(`Spotify verweigert den Zugriff (403${detail ? ': ' + detail : ''}). Meist fehlt Erics Spotify-Konto im Developer-Dashboard unter „User Management“, oder das Konto hat kein Premium.`);
+    throw new Error(`Spotify-Fehler ${r.status}${detail ? ': ' + detail : ''}`);
+  }
   return r.json();
 }
 
