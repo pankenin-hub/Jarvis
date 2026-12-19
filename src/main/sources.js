@@ -5,6 +5,7 @@ const os = require('os');
 const { execFile } = require('child_process');
 const Parser = require('rss-parser');
 const ical = require('node-ical');
+const icloud = require('./icloud');
 
 const rss = new Parser({ timeout: 10000, headers: { 'User-Agent': 'Jarvis-HUD/0.1' } });
 
@@ -110,11 +111,13 @@ async function news(config) {
 async function calendar(config) {
   const cfg = config.calendar || {};
   const urls = (cfg.icsUrls || []).map((u) => u.replace(/^webcal:/i, 'https:'));
-  if (!urls.length) return { configured: false, events: [] };
+  const cloud = icloud.configured(config);
+  if (!urls.length && !cloud) return { configured: false, events: [] };
 
   const now = new Date();
-  const end = new Date(now.getTime() + (cfg.daysAhead || 7) * 86400000);
-  const events = [];
+  const end = new Date(now.getTime() + (cfg.daysAhead || 14) * 86400000);
+  // iPhone-Kalender (alle Kalender) über iCloud
+  const events = cloud ? await icloud.events(config, now, end) : [];
 
   for (const url of urls) {
     const data = await ical.async.fromURL(url);
@@ -138,7 +141,7 @@ async function calendar(config) {
     }
   }
   events.sort((a, b) => new Date(a.start) - new Date(b.start));
-  return { configured: true, events: events.slice(0, 8) };
+  return { configured: true, events: events.slice(0, 30) };
 }
 
 // ---------- System (CPU, RAM, NVIDIA-GPU) ----------

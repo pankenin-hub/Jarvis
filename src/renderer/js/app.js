@@ -110,7 +110,7 @@ async function loadNews() {
   renderNews();
 }
 function renderNews() {
-  $('news-list').innerHTML = newsItems.slice(0, 4).map((n, i) => {
+  $('news-list').innerHTML = newsItems.slice(0, 3).map((n, i) => {
     const t = n.time ? new Date(n.time).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
     return `<div class="item news-item${i === newsHot ? ' hot' : ''}"><div class="src">${esc(n.source.toUpperCase())} · ${t}</div><div class="title">${esc(n.title)}</div></div>`;
   }).join('') || '<div class="muted">Keine Meldungen</div>';
@@ -127,7 +127,7 @@ async function loadCalendar() {
   }
   const today = new Date().toDateString();
   const tomorrow = new Date(Date.now() + 86400000).toDateString();
-  $('cal-list').innerHTML = r.data.events.slice(0, 4).map((e) => {
+  $('cal-list').innerHTML = r.data.events.slice(0, 7).map((e) => {
     const s = new Date(e.start);
     const day = s.toDateString() === today ? 'Heute' : s.toDateString() === tomorrow ? 'Morgen' : s.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
     const time = e.allDay ? 'ganztägig' : s.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });

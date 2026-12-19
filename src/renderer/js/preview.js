@@ -21,12 +21,6 @@ function freeCorner(list = CORNERS) {
   return list.find((c) => !used.has(c)) || list[open.size % list.length];
 }
 
-// Seiten als Bilder: jede Seite füllt die Breite, die erste ist ganz sichtbar
-const IMG_CSS = `
-  html, body { margin: 0; background: #3a3a44; }
-  img { display: block; width: 100%; height: auto; background: #fff; }
-  img + img { margin-top: 10px; }
-`;
 
 export function showPreview({ id, name, kind, html, pages, file }) {
   const isPage = kind === 'images' || kind === 'page';
@@ -43,10 +37,21 @@ export function showPreview({ id, name, kind, html, pages, file }) {
   frame.setAttribute('sandbox', ''); // keine Skripte, keine Navigation
   frame.setAttribute('tabindex', '-1');
   el.append(head, frame);
+  // Scrollen per Mausrad erlaubt, aber kein Fokus: Leertaste & Co. bleiben beim HUD
+  el.addEventListener('mousedown', (e) => e.preventDefault());
   document.body.append(el);
   if (kind === 'images') {
-    const imgs = (pages || []).filter((src) => /^data:image\//.test(src)).map((src) => `<img alt="" src="${src}">`).join('');
-    frame.srcdoc = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>${IMG_CSS}</style></head><body>${imgs}</body></html>`;
+    // Seitenbilder direkt (ohne iframe) in einem scrollbaren Bereich: Mausrad, später auch Touch
+    const scroller = document.createElement('div');
+    scroller.className = 'pages';
+    for (const src of pages || []) {
+      if (!/^data:image\//.test(src)) continue;
+      const img = document.createElement('img');
+      img.alt = '';
+      img.src = src;
+      scroller.append(img);
+    }
+    frame.replaceWith(scroller);
   } else if (kind === 'page') {
     // HTML-Blatt auf A4-Breite (794 px) setzen und auf die Fensterbreite verkleinern → ganze Seite sichtbar
     const zoom = (frame.clientWidth || 400) / 794;

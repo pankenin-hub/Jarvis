@@ -170,7 +170,7 @@ footer.keys {
 .preview.bottom-left { left: 3vw; bottom: 5vh; transform: perspective(1200px) rotateY(14deg) rotateX(4deg) translateZ(-40px) translateY(30px); }
 .preview.top-right { right: 3vw; top: 9vh; transform: perspective(1200px) rotateY(-14deg) rotateX(-4deg) translateZ(-40px) translateY(-30px); }
 .preview.top-left { left: 3vw; top: 9vh; transform: perspective(1200px) rotateY(14deg) rotateX(-4deg) translateZ(-40px) translateY(-30px); }
-.preview.in { opacity: 1; animation: preview-float 6s ease-in-out infinite; }
+.preview.in { opacity: 1; transform: perspective(1200px) rotateY(var(--ry)) rotateX(2deg); } /* schräg, aber stillstehend */
 .preview.bottom-right.in, .preview.top-right.in { --ry: -12deg; }
 .preview.bottom-left.in, .preview.top-left.in { --ry: 12deg; }
 @keyframes preview-float {
@@ -178,6 +178,10 @@ footer.keys {
   50% { transform: perspective(1200px) rotateY(calc(var(--ry) * 0.8)) rotateX(1deg) translateY(-8px); }
 }
 .preview.out { opacity: 0; animation: none; }
+.preview.a4 { pointer-events: auto; } /* Mausrad/Touch zum Blättern */
+.preview .pages { flex: 1; overflow-y: auto; overscroll-behavior: contain; background: #3a3a44; border-radius: 0 0 12px 12px; scrollbar-width: thin; }
+.preview .pages img { display: block; width: 100%; height: auto; background: #fff; }
+.preview .pages img + img { margin-top: 10px; }
 /* Ganze A4-Seite: hoch, Seitenverhältnis 1 : 1,414 plus Kopfzeile */
 .preview.a4 { height: 84vh; width: calc((84vh - 34px) / 1.414); max-width: 44vw; }
 .preview.a4.top-right { top: 8vh; right: 4vw; }
@@ -273,3 +277,8 @@ body[data-theme='holo'] .panel { border-left: var(--edge); }
   0%, 100% { transform: translateX(-50%) perspective(1200px) rotateX(6deg) translateY(0); }
   50% { transform: translateX(-50%) perspective(1200px) rotateX(5deg) translateY(-6px); }
 }
+
+/* Nachrichten kompakter (max. 3 Schlagzeilen), Kalender bekommt mehr Platz */
+#p-news .title { font-size: 13px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#p-news .item { padding: 6px 0; }
+#p-calendar { flex: 1 1 auto; min-height: 220px; overflow: hidden; }

@@ -1,7 +1,7 @@
 {
   "name": "jarvis",
   "version": "0.3.0",
-  "description": "Pers\u00f6nlicher KI-Assistent im Iron-Man-Stil",
+  "description": "Persönlicher KI-Assistent im Iron-Man-Stil",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
@@ -17,7 +17,8 @@
     "node-ical": "^0.27.7",
     "rss-parser": "^3.13.0",
     "three": "^0.187.0",
-    "dbus-next": "^0.10.2"
+    "dbus-next": "^0.10.2",
+    "tsdav": "^2.5.2"
   },
   "devDependencies": {
     "electron": "^45.8.2"

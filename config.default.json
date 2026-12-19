@@ -30,8 +30,10 @@
     ]
   },
   "calendar": {
-    "daysAhead": 7,
-    "icsUrls": []
+    "daysAhead": 14,
+    "icsUrls": [],
+    "icloud": { "user": "", "appPassword": "" },
+    "defaultCalendar": ""
   },
   "theme": "plasma",
   "school": {
