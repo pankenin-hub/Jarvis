@@ -66,9 +66,9 @@ YouTube-Erklärvideos und Webseiten öffnen, das Design wechseln. Programme star
 
 ## Stimme (Piper)
 
-Für eine natürliche Offline-Stimme einmalig `bash scripts/install-piper.sh` ausführen (lädt Piper und drei
-deutsche Stimmen, ca. 200 MB). Ist zusätzlich `sox` installiert, klingt Jarvis etwas tiefer und mit leichtem Hall.
-Einstellungen in `config.json` unter `voice`: `piperVoice` (`de_DE-thorsten-high`, `de_DE-thorsten_emotional-medium`,
+Für eine natürliche Offline-Stimme einmalig `bash scripts/install-piper.sh` ausführen (lädt Piper und zwei
+deutsche Stimmen, ca. 200 MB). Ist zusätzlich `sox` installiert (z. B. `sudo pacman -S sox`), klingt Jarvis etwas tiefer und mit leichtem Hall.
+Einstellungen in `config.json` unter `voice`: `piperVoice` (`de_DE-thorsten-high` oder
 `de_DE-karlsson-low`), `lengthScale` (größer = langsamer), `pitch` (in Cent, negativ = tiefer), `effects` (an/aus).
 Ohne Piper spricht Jarvis mit espeak-ng.
 

@@ -14,7 +14,7 @@ if [ ! -x "$DIR/piper/piper" ]; then
 fi
 
 BASE=https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE
-for v in thorsten/high/de_DE-thorsten-high thorsten_emotional/medium/de_DE-thorsten_emotional-medium karlsson/low/de_DE-karlsson-low; do
+for v in thorsten/high/de_DE-thorsten-high karlsson/low/de_DE-karlsson-low; do
   name=$(basename "$v")
   if [ ! -f "voices/$name.onnx" ]; then
     echo "Lade Stimme $name …"
