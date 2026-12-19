@@ -1,0 +1,222 @@
+// Jarvis HUD – Oberfläche: Uhr, Panels, Design-Umschalter, Mikrofon.
+import { createScene } from './scene.js';
+import { createMicMeter } from './voice.js';
+import { DEMO } from './demo.js';
+import { weatherInfo } from './weather-codes.js';
+
+// In der App kommt `window.jarvis` aus dem Hauptprozess. Im normalen Browser
+// (z. B. zum Testen) gibt es das nicht: dann zeigen wir Beispieldaten.
+const api = window.jarvis || DEMO;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n, d = 0) => Number(n).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+const THEMES = { plasma: 'Plasma', holo: 'Holo-Globus' };
+const scene = createScene($('orb'));
+let config = {};
+
+// ---------- Design ----------
+function applyTheme(name) {
+  if (!THEMES[name]) name = 'plasma';
+  document.body.dataset.theme = name;
+  $('theme-name').textContent = THEMES[name];
+  scene.setTheme(name);
+  localStorage.setItem('jarvis.theme', name);
+}
+function nextTheme() {
+  const keys = Object.keys(THEMES);
+  applyTheme(keys[(keys.indexOf(document.body.dataset.theme) + 1) % keys.length]);
+}
+$('theme-btn').addEventListener('click', nextTheme);
+
+// ---------- Uhr ----------
+function tickClock() {
+  const d = new Date();
+  $('clock-hm').textContent = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  $('clock-s').textContent = ':' + String(d.getSeconds()).padStart(2, '0');
+  $('clock-date').textContent = d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+// ---------- Fehleranzeige ----------
+const failing = new Set();
+function setHealth(name, ok) {
+  ok ? failing.delete(name) : failing.add(name);
+  $('status-dot').classList.toggle('warn', failing.size > 0);
+  $('status-text').textContent = failing.size ? `KEINE VERBINDUNG: ${[...failing].join(', ').toUpperCase()}` : 'ALLE SYSTEME BEREIT';
+}
+
+// ---------- Wetter ----------
+async function loadWeather() {
+  const r = await api.weather();
+  setHealth('Wetter', r.ok);
+  if (!r.ok) return ($('w-desc').textContent = 'Nicht erreichbar');
+  const w = r.data;
+  const info = weatherInfo(w.now.code, w.now.isDay);
+  $('w-city').textContent = w.city;
+  $('w-icon').innerHTML = info.icon;
+  $('w-temp').textContent = `${fmt(w.now.temp)}°`;
+  $('w-desc').textContent = `${info.text} · gefühlt ${fmt(w.now.feels)}° · Wind ${fmt(w.now.wind)} km/h`;
+  $('w-days').innerHTML = w.days.slice(1, 5).map((d) => {
+    const day = new Date(d.date).toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
+    return `<div>${esc(day)}<b>${fmt(d.max)}° / ${fmt(d.min)}°</b>${fmt(d.rain ?? 0)} %</div>`;
+  }).join('');
+}
+
+// ---------- Bitcoin ----------
+async function loadBitcoin() {
+  const r = await api.bitcoin();
+  setHealth('Bitcoin', r.ok);
+  if (!r.ok) return;
+  const b = r.data;
+  $('btc-price').textContent = `€ ${fmt(b.eur)}`;
+  const up = b.change24h >= 0;
+  $('btc-change').className = up ? 'up' : 'down';
+  $('btc-change').textContent = `${up ? '▲' : '▼'} ${fmt(Math.abs(b.change24h), 1)} %`;
+  $('btc-usd').textContent = `$ ${fmt(b.usd)} · letzte 24 Stunden`;
+  const min = Math.min(...b.spark), max = Math.max(...b.spark);
+  const pts = b.spark.map((v, i) => `${(i / (b.spark.length - 1)) * 300},${52 - ((v - min) / (max - min || 1)) * 48}`);
+  $('btc-line').setAttribute('points', pts.join(' '));
+}
+
+// ---------- Nachrichten ----------
+let newsItems = [];
+let newsHot = 0;
+async function loadNews() {
+  const r = await api.news();
+  setHealth('Nachrichten', r.ok);
+  if (!r.ok) return ($('news-list').innerHTML = '<div class="muted">Nicht erreichbar</div>');
+  newsItems = r.data;
+  renderNews();
+}
+function renderNews() {
+  $('news-list').innerHTML = newsItems.slice(0, 4).map((n, i) => {
+    const t = n.time ? new Date(n.time).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
+    return `<div class="item news-item${i === newsHot ? ' hot' : ''}"><div class="src">${esc(n.source.toUpperCase())} · ${t}</div><div class="title">${esc(n.title)}</div></div>`;
+  }).join('') || '<div class="muted">Keine Meldungen</div>';
+}
+
+// ---------- Kalender ----------
+async function loadCalendar() {
+  const r = await api.calendar();
+  setHealth('Kalender', r.ok);
+  if (!r.ok) return ($('cal-list').innerHTML = '<div class="muted">Kalender nicht erreichbar</div>');
+  if (!r.data.configured) {
+    $('cal-list').innerHTML = '<div class="muted small">Noch kein iPhone-Kalender verbunden. Anleitung: README, Abschnitt „Kalender“.</div>';
+    return;
+  }
+  const today = new Date().toDateString();
+  const tomorrow = new Date(Date.now() + 86400000).toDateString();
+  $('cal-list').innerHTML = r.data.events.slice(0, 4).map((e) => {
+    const s = new Date(e.start);
+    const day = s.toDateString() === today ? 'Heute' : s.toDateString() === tomorrow ? 'Morgen' : s.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
+    const time = e.allDay ? 'ganztägig' : s.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    return `<div class="item cal-item"><span class="when">${esc(day)}<br>${esc(time)}</span><span>${esc(e.title)}</span></div>`;
+  }).join('') || '<div class="muted">Keine Termine in den nächsten Tagen</div>';
+}
+
+// ---------- Schule (aus dem Stundenplan in config.json) ----------
+function renderSchool() {
+  const tt = (config.school && config.school.timetable) || {};
+  const now = new Date();
+  let next = null;
+  for (let add = 0; add < 7 && !next; add++) {
+    const d = new Date(now.getTime() + add * 86400000);
+    const lessons = tt[String(d.getDay())] || [];
+    for (const l of lessons) {
+      const [hm, ...rest] = l.split(' ');
+      const [h, m] = hm.split(':').map(Number);
+      const at = new Date(d); at.setHours(h, m, 0, 0);
+      if (at > now) { next = { at, subject: rest.join(' ') }; break; }
+    }
+  }
+  if (!next) {
+    $('school').innerHTML = '<div class="muted small">Trag deinen Stundenplan in config.json ein, dann zeige ich hier das nächste Fach. Lernhilfe und Videos folgen im nächsten Schritt.</div>';
+    return;
+  }
+  const when = next.at.toLocaleDateString('de-DE', { weekday: 'long' }) + ', ' + next.at.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  $('school').innerHTML = `<div class="row"><span>Nächstes Fach</span><span>${esc(next.subject)}</span></div><div class="row"><span>Wann</span><span>${esc(when)}</span></div><div class="muted small" style="margin-top:6px">Lernhilfe und Videos folgen im nächsten Schritt.</div>`;
+}
+
+// ---------- System ----------
+async function loadSystem() {
+  const r = await api.system();
+  if (!r.ok) return;
+  const s = r.data;
+  const gb = (b) => fmt(b / 1073741824, 1);
+  const bar = (p) => `<div class="bar"><i style="width:${Math.round(p)}%"></i></div>`;
+  let html = `<div class="row"><span>CPU</span><span>${s.cpu} %</span></div>${bar(s.cpu)}`;
+  if (s.gpu) html += `<div class="row"><span>GPU · ${esc(s.gpu.name.replace(/NVIDIA GeForce /, ''))}</span><span>${s.gpu.util} % · ${s.gpu.temp} °C</span></div>${bar(s.gpu.util)}`;
+  html += `<div class="row"><span>RAM</span><span>${gb(s.memUsed)} / ${gb(s.memTotal)} GB</span></div>${bar((s.memUsed / s.memTotal) * 100)}`;
+  $('sys').innerHTML = html;
+}
+
+// ---------- Sprachwelle + Mikrofon ----------
+const BARS = 32;
+$('wave').innerHTML = '<i></i>'.repeat(BARS);
+const bars = [...$('wave').children];
+let idlePhase = 0;
+const mic = createMicMeter((level, bands) => {
+  scene.setLevel(level);
+  if (!bands) return;
+  bars.forEach((b, i) => {
+    const v = bands[Math.floor((i / BARS) * bands.length * 0.5)] / 255;
+    b.style.transform = `scaleY(${0.12 + v * 0.88})`;
+  });
+});
+function idleWave() {
+  if (!mic.active) {
+    idlePhase += 0.05;
+    bars.forEach((b, i) => {
+      b.style.transform = `scaleY(${0.12 + 0.1 * (1 + Math.sin(idlePhase + i * 0.45))})`;
+    });
+  }
+  requestAnimationFrame(idleWave);
+}
+async function toggleMic() {
+  if (mic.active) {
+    mic.stop();
+    $('voice-label').textContent = 'LEERTASTE: MIKROFON AN';
+    $('voice-label').classList.remove('on');
+    return;
+  }
+  try {
+    await mic.start();
+    $('voice-label').textContent = 'ICH HÖRE ZU …';
+    $('voice-label').classList.add('on');
+  } catch (err) {
+    $('voice-label').textContent = 'KEIN MIKROFON GEFUNDEN';
+  }
+}
+
+// ---------- Tastatur ----------
+window.addEventListener('keydown', (e) => {
+  if (e.target.closest && e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return;
+  if (e.key === 'd' || e.key === 'D') nextTheme();
+  if (e.code === 'Space') { e.preventDefault(); toggleMic(); }
+});
+
+// ---------- Start ----------
+async function every(fn, seconds) {
+  await fn().catch((e) => console.error(e));
+  setInterval(() => fn().catch((e) => console.error(e)), seconds * 1000);
+}
+
+(async () => {
+  config = await api.config();
+  applyTheme(localStorage.getItem('jarvis.theme') || config.theme || 'plasma');
+  tickClock();
+  setInterval(tickClock, 1000);
+  idleWave();
+  renderSchool();
+  setInterval(renderSchool, 60000);
+  const rs = config.refreshSeconds || {};
+  every(loadWeather, rs.weather || 900);
+  every(loadBitcoin, rs.bitcoin || 60);
+  every(loadNews, rs.news || 600);
+  every(loadCalendar, rs.calendar || 600);
+  every(loadSystem, rs.system || 3);
+  // Jede 8 Sekunden die nächste Schlagzeile hervorheben
+  setInterval(() => {
+    if (newsItems.length) { newsHot = (newsHot + 1) % Math.min(4, newsItems.length); renderNews(); }
+  }, 8000);
+})();

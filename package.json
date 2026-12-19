@@ -1,0 +1,23 @@
+{
+  "name": "jarvis",
+  "version": "0.1.0",
+  "description": "Persönlicher KI-Assistent im Iron-Man-Stil",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "start:window": "electron . --windowed"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@fontsource-variable/exo-2": "^5.3.1",
+    "@fontsource/rajdhani": "^5.3.1",
+    "@fontsource/share-tech-mono": "^5.3.1",
+    "node-ical": "^0.27.7",
+    "rss-parser": "^3.13.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
+  },
+  "private": true
+}

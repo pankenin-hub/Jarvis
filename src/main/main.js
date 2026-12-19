@@ -1,0 +1,68 @@
+// Jarvis – Hauptprozess (Electron)
+// Öffnet das HUD im Vollbild, nutzt die Grafikkarte und holt die Daten
+// (Wetter, Bitcoin, Nachrichten, Kalender), damit die Oberfläche sie anzeigen kann.
+
+const { app, BrowserWindow, ipcMain, globalShortcut, session } = require('electron');
+const path = require('path');
+const { loadConfig } = require('./config');
+const sources = require('./sources');
+
+// GPU-Beschleunigung auch dann erzwingen, wenn Chromium den Treiber sonst sperren würde
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
+app.commandLine.appendSwitch('enable-gpu-rasterization');
+app.commandLine.appendSwitch('enable-zero-copy');
+// Auf Laptops mit zwei Grafikchips die starke (dedizierte) GPU bevorzugen
+app.commandLine.appendSwitch('force_high_performance_gpu');
+
+const windowed = process.argv.includes('--windowed');
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1600,
+    height: 900,
+    fullscreen: !windowed,
+    backgroundColor: '#02060c',
+    autoHideMenuBar: true,
+    title: 'J.A.R.V.I.S.',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  return win;
+}
+
+app.whenReady().then(() => {
+  const config = loadConfig();
+
+  ipcMain.handle('config:get', () => ({
+    name: config.name,
+    location: config.location,
+    refreshSeconds: config.refreshSeconds,
+    theme: config.theme,
+    school: config.school,
+  }));
+
+  // Mikrofon erlauben (für die Sprachwelle und später die Spracheingabe)
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => {
+    cb(permission === 'media');
+  });
+  ipcMain.handle('data:weather', () => sources.weather(config));
+  ipcMain.handle('data:bitcoin', () => sources.bitcoin(config));
+  ipcMain.handle('data:news', () => sources.news(config));
+  ipcMain.handle('data:calendar', () => sources.calendar(config));
+  ipcMain.handle('data:system', () => sources.system());
+
+  const win = createWindow();
+
+  // F11: Vollbild umschalten, Strg+Q: beenden, Strg+Umschalt+I: Entwicklerwerkzeuge
+  globalShortcut.register('F11', () => win.setFullScreen(!win.isFullScreen()));
+  globalShortcut.register('CommandOrControl+Q', () => app.quit());
+  globalShortcut.register('CommandOrControl+Shift+I', () => win.webContents.toggleDevTools());
+});
+
+app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('window-all-closed', () => app.quit());

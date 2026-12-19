@@ -1,13 +1,79 @@
 # Jarvis
 
-Persönlicher KI-Assistent im Stil von J.A.R.V.I.S. aus *Iron Man*.
+Persönlicher KI-Assistent im Stil von J.A.R.V.I.S. aus *Iron Man*: ein Vollbild-HUD mit einer
+leuchtenden 3D-Kugel in der Mitte, die mit der Grafikkarte gerendert wird, und aktuellen Infos am Rand.
 
-- Vollbild-HUD mit leuchtender, pulsierender Kugel in der Mitte (GPU-beschleunigt, Three.js)
-- Infos am Rand: Wetter, Bitcoin-Kurs, Nachrichten, iPhone-Kalender, Schule, Systemstatus
-- Später: Sprachsteuerung und Claude als „Gehirn“, um den Laptop zu bedienen
+**Stand 0.1:** Oberfläche mit zwei Designs, echte Daten für Wetter, Bitcoin, Nachrichten, Kalender und System.
+Spracheingabe, Stimme und Claude als „Gehirn“ folgen in den nächsten Schritten.
 
-Läuft lokal auf dem Laptop (Linux) als Electron-App.
+| Design | Beschreibung |
+| --- | --- |
+| **Plasma** (Start) | Fließende Energiekugel in Violett, Blau und Pink, weiche Glas-Panels |
+| **Holo-Globus** | Rotierender Drahtgitter-Globus in Gold und Orange, eckige HUD-Panels |
 
-## Stand
+## Installation (Linux)
 
-Das Design wird gerade ausgewählt. Danach folgt die erste lauffähige Version.
+Einmalig im Terminal:
+
+```bash
+# Node.js 20 oder neuer wird gebraucht. Prüfen mit:
+node -v
+
+# Projekt holen und einrichten
+cd ~/Projekte
+git clone https://github.com/pankenin-hub/jarvis.git Jarvis
+cd Jarvis
+npm install
+```
+
+Starten:
+
+```bash
+npm start            # Vollbild
+npm run start:window # im Fenster, zum Ausprobieren
+```
+
+## Bedienung
+
+| Taste | Funktion |
+| --- | --- |
+| **D** oder Knopf oben rechts | Design wechseln (wird gemerkt) |
+| **Leertaste** | Mikrofon an/aus – Kugel und Welle reagieren auf deine Stimme |
+| **F11** | Vollbild an/aus |
+| **Strg+Q** | Beenden |
+| Strg+Umschalt+I | Entwicklerwerkzeuge (bei Problemen) |
+
+## Einstellungen
+
+Kopiere `config.default.json` nach `config.json` und ändere dort, was du brauchst.
+`config.json` bleibt privat und wird nicht zu GitHub hochgeladen.
+
+- **Ort fürs Wetter:** `"location": { "city": "Deine Stadt" }`
+- **Nachrichten:** Liste `news.feeds` mit beliebigen RSS-Feeds. Die dpa selbst bietet keinen kostenlosen Feed an;
+  voreingestellt sind tagesschau und der ZEIT-Newsticker.
+- **Stundenplan:** `school.timetable`, Schlüssel ist der Wochentag (1 = Montag), z. B.
+  `"1": ["08:00 Mathe", "09:45 Deutsch"]`.
+- **Design beim Start:** `"theme": "plasma"` oder `"holo"`.
+
+### Kalender (iPhone / iCloud)
+
+1. Auf dem iPhone die **Kalender**-App öffnen, unten auf **Kalender** tippen.
+2. Beim gewünschten Kalender auf das **(i)** tippen.
+3. **Öffentlicher Kalender** einschalten und **Link teilen** → Link kopieren (beginnt mit `webcal://`).
+4. Den Link in `config.json` eintragen:
+   ```json
+   "calendar": { "daysAhead": 7, "icsUrls": ["webcal://p…-caldav.icloud.com/published/…"] }
+   ```
+
+Hinweis: Wer diesen Link kennt, kann den Kalender lesen. Gib ihn also nicht weiter.
+
+## Aufbau
+
+```
+src/main/        Hauptprozess: Fenster, GPU-Einstellungen, Datenquellen (sources.js)
+src/renderer/    Oberfläche: index.html, css/hud.css, js/app.js
+src/renderer/js/orbs/   Die 3D-Kugeln (plasma.js, globe.js) als Three.js-Shader
+```
+
+Datenquellen: [Open-Meteo](https://open-meteo.com) (Wetter), [CoinGecko](https://www.coingecko.com) (Bitcoin),
+RSS-Feeds (Nachrichten), iCloud-ICS-Link (Kalender), `nvidia-smi` (GPU).

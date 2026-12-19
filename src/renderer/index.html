@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-m/K28ME2qVz4QZYGMxr4hgm3rT5RqwY6TZd2W/JRl/w='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: mediastream:">
+<title>J.A.R.V.I.S.</title>
+<link rel="stylesheet" href="css/hud.css">
+<!-- Achtung: Wird die importmap geändert, muss der sha256-Wert oben in der CSP angepasst werden. -->
+<script type="importmap">
+{ "imports": {
+  "three": "../../node_modules/three/build/three.module.js",
+  "three/addons/": "../../node_modules/three/examples/jsm/"
+} }
+</script>
+</head>
+<body data-theme="plasma">
+<div class="bg" aria-hidden="true"></div>
+<canvas id="orb" aria-label="Jarvis-Kugel"></canvas>
+
+<header class="top">
+  <div class="brand">J.A.R.V.I.S.</div>
+  <div class="status"><span class="dot" id="status-dot"></span><span id="status-text">ALLE SYSTEME BEREIT</span></div>
+  <button class="theme-btn" id="theme-btn" type="button" title="Design wechseln (Taste D)">Design: <span id="theme-name">Plasma</span></button>
+</header>
+
+<aside class="col left">
+  <div class="clock">
+    <div class="time"><span id="clock-hm">--:--</span><span class="sec" id="clock-s">:--</span></div>
+    <div class="date" id="clock-date"></div>
+  </div>
+
+  <section class="panel" id="p-weather">
+    <h2>Wetter <span class="sub" id="w-city"></span></h2>
+    <div class="weather-now">
+      <div class="w-icon" id="w-icon"></div>
+      <div>
+        <div class="big" id="w-temp">–</div>
+        <div class="muted" id="w-desc">Lade …</div>
+      </div>
+    </div>
+    <div class="w-days" id="w-days"></div>
+  </section>
+
+  <section class="panel" id="p-calendar">
+    <h2>Kalender</h2>
+    <div id="cal-list" class="list"><div class="muted">Lade …</div></div>
+  </section>
+
+  <section class="panel" id="p-school">
+    <h2>Schule</h2>
+    <div id="school"></div>
+  </section>
+</aside>
+
+<aside class="col right">
+  <section class="panel" id="p-btc">
+    <h2>Bitcoin · BTC/EUR</h2>
+    <div class="btc-row"><span class="big" id="btc-price">–</span><span id="btc-change"></span></div>
+    <svg id="btc-spark" class="spark" viewBox="0 0 300 56" preserveAspectRatio="none" role="img" aria-label="Kursverlauf der letzten 24 Stunden"><polyline id="btc-line" fill="none" stroke-width="2"></polyline></svg>
+    <div class="muted small" id="btc-usd"></div>
+  </section>
+
+  <section class="panel" id="p-news">
+    <h2>Nachrichten</h2>
+    <div id="news-list" class="list"><div class="muted">Lade …</div></div>
+  </section>
+
+  <section class="panel" id="p-system">
+    <h2>System</h2>
+    <div id="sys"></div>
+  </section>
+</aside>
+
+<div class="voice">
+  <div class="wave" id="wave" aria-hidden="true"></div>
+  <div class="voice-label" id="voice-label">LEERTASTE: MIKROFON AN</div>
+  <p class="voice-text" id="voice-text">Guten Tag. Wie kann ich helfen?</p>
+</div>
+
+<footer class="keys">
+  <span>F11 VOLLBILD</span><span>D DESIGN</span><span>LEERTASTE MIKROFON</span><span>STRG+Q BEENDEN</span>
+</footer>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
