@@ -99,11 +99,13 @@ const TOOLS = [
   {
     name: 'browser',
     description:
-      'Bedient das Firefox von Eric (mit seinen Logins) auf dem Laptop. open: Adresse öffnen. read: aktuelle Seite lesen (Titel, Text, nummerierte Bedienelemente). click: Element Nr. n anklicken. type: Text in Feld Nr. n eintragen, mit submit=true abschicken (Enter). scroll: down/up/top/bottom. back: zurück. Nach open/click/type/back bekommst du den neuen Seiteninhalt. Verbindliches (Kaufen, Bestellen, Formulare absenden, Anmelden) nur nach Rückfrage mit confirmed=true.',
+      'Bedient das Firefox von Eric (mit seinen Logins) auf dem Laptop. open: Adresse öffnen. search: im Web, auf YouTube oder Wikipedia suchen (query, site). read: aktuelle Seite lesen (Titel, Text, nummerierte Bedienelemente). click: Element Nr. n anklicken. type: Text in Feld Nr. n eintragen, mit submit=true abschicken (Enter). scroll: down/up/top/bottom. back: zurück. Nach open/click/type/back bekommst du den neuen Seiteninhalt. Verbindliches (Kaufen, Bestellen, Formulare absenden, Anmelden) nur nach Rückfrage mit confirmed=true.',
     input_schema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['open', 'read', 'click', 'type', 'scroll', 'back'] },
+        action: { type: 'string', enum: ['open', 'search', 'read', 'click', 'type', 'scroll', 'back'] },
+        query: { type: 'string', description: 'Für search' },
+        site: { type: 'string', enum: ['web', 'youtube', 'wikipedia'], description: 'Für search, Standard web' },
         url: { type: 'string', description: 'Für open: vollständige Adresse mit https://' },
         n: { type: 'integer', description: 'Für click/type: Nummer des Elements aus read' },
         text: { type: 'string', description: 'Für type' },
@@ -248,7 +250,8 @@ function validate(name, input) {
       return typeof input.url === 'string' && /^https?:\/\//i.test(input.url) ? null : 'url muss mit http(s):// beginnen';
     case 'browser': {
       const act = input.action;
-      if (!['open', 'read', 'click', 'type', 'scroll', 'back'].includes(act)) return 'action ungültig';
+      if (!['open', 'search', 'read', 'click', 'type', 'scroll', 'back'].includes(act)) return 'action ungültig';
+      if (act === 'search' && !(typeof input.query === 'string' && input.query.trim())) return 'query fehlt';
       if (act === 'open' && !(typeof input.url === 'string' && /^https?:\/\//i.test(input.url))) return 'url muss mit http(s):// beginnen';
       if ((act === 'click' || act === 'type') && !Number.isInteger(input.n)) return 'n fehlt';
       if (act === 'type' && typeof input.text !== 'string') return 'text fehlt';
@@ -315,6 +318,7 @@ async function runTool(name, input, ctx) {
       try {
         let r;
         if (input.action === 'open') r = await firefox.open(input.url);
+        else if (input.action === 'search') r = await firefox.search(input.query, input.site);
         else if (input.action === 'read') r = await firefox.read();
         else if (input.action === 'click') r = await firefox.click(input.n, input.confirmed === true);
         else if (input.action === 'type') r = await firefox.type(input.n, input.text, input.submit === true, input.confirmed === true);

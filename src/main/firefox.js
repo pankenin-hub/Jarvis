@@ -100,8 +100,9 @@ async function ensure() {
 // KDE/KWin: Firefox rechts oben platzieren und nach vorne holen
 // PID des fernsteuerbaren Firefox (nur dieses Fenster wird verschoben, nie ein anderes Firefox)
 async function remotePid() {
-  const out = (await sh('pgrep', ['-o', '-f', `firefox.*--remote-debugging-port[ =]${PORT}`])).trim();
-  return Number(out.split('\n')[0]) || 0;
+  // Nur echte Firefox-Prozesse (Prozessname „firefox“), nicht Shell-Wrapper mit ähnlicher Befehlszeile
+  const line = (await sh('pgrep', ['-a', '-x', 'firefox'])).split('\n').find((l) => new RegExp(`--remote-debugging-port[ =]${PORT}\\b`).test(l));
+  return line ? Number(line.split(' ')[0]) || 0 : 0;
 }
 
 async function placeWindow() {
@@ -180,13 +181,25 @@ async function type(n, text, submit, confirmed) {
   if (r !== 'ok') throw new Error('Feld nicht gefunden – Seite bitte neu lesen');
   if (submit) {
     // Suchfelder darf Jarvis frei abschicken, alles andere (Formulare) nur nach Bestätigung
-    const isSearch = await evaluate(`(() => { const el = document.querySelector('[data-jarvis="${Number(n)}"]'); const f = el && el.form; return !!el && (el.type === 'search' || el.getAttribute('role') === 'searchbox' || /such|search|query|^q$/i.test((el.name || '') + ' ' + (el.placeholder || '') + ' ' + (el.getAttribute('aria-label') || '')) || (f && f.getAttribute('role') === 'search')); })()`);
+    const SEARCH_HOSTS = /(^|\.)(duckduckgo\.com|google\.[a-z.]+|bing\.com|youtube\.com|wikipedia\.org|ecosia\.org|startpage\.com|spotify\.com)$/i;
+    const isSearch = await evaluate(`(() => { if (${SEARCH_HOSTS}.test(location.hostname) && /^(\\/|\\/search|\\/results|\\/wiki\\/.*)?$/.test(location.pathname)) return true; const el = document.querySelector('[data-jarvis="${Number(n)}"]'); const f = el && el.form; return !!el && (el.type === 'search' || el.getAttribute('role') === 'searchbox' || /such|search|query|^q$/i.test((el.name || '') + ' ' + (el.placeholder || '') + ' ' + (el.getAttribute('aria-label') || '')) || (f && f.getAttribute('role') === 'search')); })()`);
     if (!isSearch && !confirmed) throw new Error('Text ist eingetragen, aber noch nicht abgeschickt: Das ist kein Suchfeld. Frag zuerst nach und schicke erst nach klarer Zustimmung mit confirmed=true ab.');
     const ctx = await ensure();
     await send('input.performActions', { context: ctx, actions: [{ type: 'key', id: 'kb', actions: [{ type: 'keyDown', value: '\uE007' }, { type: 'keyUp', value: '\uE007' }] }] });
     await new Promise((r2) => setTimeout(r2, 1500));
   }
   return read();
+}
+
+// Suchen direkt per Adresse (zuverlässiger als Tippen)
+async function search(query, site = 'web') {
+  const q = encodeURIComponent(query);
+  const url = {
+    web: `https://duckduckgo.com/?q=${q}`,
+    youtube: `https://www.youtube.com/results?search_query=${q}`,
+    wikipedia: `https://de.wikipedia.org/w/index.php?search=${q}`,
+  }[site] || `https://duckduckgo.com/?q=${q}`;
+  return open(url);
 }
 
 async function scroll(direction) {
@@ -210,4 +223,4 @@ function stop() {
   } catch {}
 }
 
-module.exports = { open, read, click, type, scroll, back, placeWindow, stop };
+module.exports = { open, search, read, click, type, scroll, back, placeWindow, stop };
