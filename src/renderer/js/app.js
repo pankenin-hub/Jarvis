@@ -306,7 +306,8 @@ function handleUtterance(audio) {
       }
     }
     await askJarvis(question);
-    if (wakeOn()) arm((config.wake && config.wake.followUpSeconds) || 8);
+    const follow = config.wake && config.wake.followUpSeconds;
+    if (wakeOn() && follow > 0) arm(follow);
     if (mic.active) setLabel(idleLabel(), true);
   });
 }

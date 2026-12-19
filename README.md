@@ -39,7 +39,7 @@ npm run start:window # im Fenster, zum Ausprobieren
 | Taste | Funktion |
 | --- | --- |
 | **D** oder Knopf oben rechts | Design wechseln (wird gemerkt) |
-| **„Jarvis, …“** | Jarvis hört ständig zu und reagiert, wenn ein Satz mit „Jarvis“ beginnt. Nach seiner Antwort kannst du 8 Sekunden lang ohne „Jarvis“ nachfragen |
+| **„Jarvis, …“** | Jarvis hört ständig zu und reagiert, wenn ein Satz mit „Jarvis“ beginnt. Jede Frage beginnt mit „Jarvis“ (Rückfragezeit ohne Aktivierungswort einstellbar: wake.followUpSeconds) |
 | **Leertaste** | Jetzt sprechen, ohne „Jarvis“ zu sagen; während du sprichst: Satz sofort abschicken |
 | **M** | Mikrofon aus/an |
 | **Enter** | Frage eintippen statt sprechen |

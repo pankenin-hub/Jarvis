@@ -108,6 +108,8 @@ function streamEdge(v, bin, text) {
     current.add(out);
     let err = '';
     let srcCode = 0;
+    let bytes = 0;
+    src.stdout.on('data', (d) => (bytes += d.length));
     src.stderr.on('data', (d) => (err += d));
     out.stderr.on('data', (d) => (err += d));
     src.stdout.pipe(out.stdin);
@@ -121,7 +123,10 @@ function streamEdge(v, bin, text) {
     out.on('close', (code, signal) => {
       current.delete(out);
       if (signal) return reject(new Error('abgebrochen'));
-      code === 0 && !srcCode ? resolve() : reject(new Error(`edge-tts: ${err.trim().split('\n').pop()}`));
+      if (code === 0 && !srcCode) return resolve();
+      const e = new Error(`edge-tts (Exit ${srcCode}/${code}): ${err.trim().split('\n').pop()}`);
+      e.played = bytes > 0; // es lief schon Ton – dann nicht noch mal mit Piper sprechen
+      reject(e);
     });
   });
 }
@@ -228,6 +233,7 @@ function createSpeaker(config, { onStart = () => {} } = {}) {
           await streamEdge(v, edge, sentence);
         } catch (err) {
           if (err.message === 'abgebrochen') return;
+          if (err.played) return console.error('[Jarvis] Online-Stimme:', err.message);
           console.error('[Jarvis] Online-Stimme:', err.message, '– nehme Piper');
           try {
             if (piper) await play(await synthesizeFallback(sentence));
