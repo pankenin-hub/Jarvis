@@ -1,6 +1,6 @@
 {
   "name": "jarvis",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Persönlicher KI-Assistent im Iron-Man-Stil",
   "main": "src/main/main.js",
   "scripts": {
@@ -12,6 +12,7 @@
     "@fontsource-variable/exo-2": "^5.3.1",
     "@fontsource/rajdhani": "^5.3.1",
     "@fontsource/share-tech-mono": "^5.3.1",
+    "@huggingface/transformers": "^4.3.2",
     "node-ical": "^0.27.7",
     "rss-parser": "^3.13.0",
     "three": "^0.187.0"

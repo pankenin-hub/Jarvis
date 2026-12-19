@@ -3,8 +3,8 @@
 Persönlicher KI-Assistent im Stil von J.A.R.V.I.S. aus *Iron Man*: ein Vollbild-HUD mit einer
 leuchtenden 3D-Kugel in der Mitte, die mit der Grafikkarte gerendert wird, und aktuellen Infos am Rand.
 
-**Stand 0.1:** Oberfläche mit zwei Designs, echte Daten für Wetter, Bitcoin, Nachrichten, Kalender und System.
-Spracheingabe, Stimme und Claude als „Gehirn“ folgen in den nächsten Schritten.
+**Stand 0.2:** Oberfläche mit zwei Designs, echte Daten für Wetter, Bitcoin, Nachrichten, Kalender und System.
+Spracherkennung (Whisper, offline): Jarvis zeigt an, was er verstanden hat. Claude als „Gehirn“ und die Stimme folgen.
 
 | Design | Beschreibung |
 | --- | --- |
@@ -38,10 +38,15 @@ npm run start:window # im Fenster, zum Ausprobieren
 | Taste | Funktion |
 | --- | --- |
 | **D** oder Knopf oben rechts | Design wechseln (wird gemerkt) |
-| **Leertaste** | Mikrofon an/aus – Kugel und Welle reagieren auf deine Stimme |
+| **Leertaste** | Mikrofon an/aus – sprich einfach, nach einer kurzen Pause zeigt Jarvis, was er verstanden hat |
 | **F11** | Vollbild an/aus |
 | **Strg+Q** | Beenden |
 | Strg+Umschalt+I | Entwicklerwerkzeuge (bei Problemen) |
+
+## Spracherkennung
+
+Beim ersten Start lädt Jarvis einmalig das Whisper-Modell (einige hundert MB) nach `~/.config/jarvis/models`.
+Danach läuft alles offline. Test ohne App: `node scripts/test-stt.mjs aufnahme.wav`.
 
 ## Einstellungen
 

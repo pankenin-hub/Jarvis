@@ -6,6 +6,7 @@ const { app, BrowserWindow, ipcMain, globalShortcut, session } = require('electr
 const path = require('path');
 const { loadConfig } = require('./config');
 const sources = require('./sources');
+const stt = require('./stt');
 
 // GPU-Beschleunigung auch dann erzwingen, wenn Chromium den Treiber sonst sperren würde
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
@@ -57,7 +58,20 @@ app.whenReady().then(() => {
   ipcMain.handle('data:calendar', () => sources.calendar(config));
   ipcMain.handle('data:system', () => sources.system());
 
+  ipcMain.handle('stt:transcribe', async (_e, audio) => {
+    try {
+      return { ok: true, text: await stt.transcribe(config, new Float32Array(audio)) };
+    } catch (err) {
+      console.error('[Jarvis] Spracherkennung:', err.message);
+      return { ok: false, error: err.message };
+    }
+  });
+  ipcMain.handle('stt:status', () => stt.getStatus());
+
   const win = createWindow();
+  stt.onStatus((s) => !win.isDestroyed() && win.webContents.send('stt:status', s));
+  // Spracherkennung schon im Hintergrund laden, damit der erste Satz schnell geht
+  win.webContents.once('did-finish-load', () => stt.loadPipeline(config).catch(() => {}));
 
   // F11: Vollbild umschalten, Strg+Q: beenden, Strg+Umschalt+I: Entwicklerwerkzeuge
   globalShortcut.register('F11', () => win.setFullScreen(!win.isFullScreen()));

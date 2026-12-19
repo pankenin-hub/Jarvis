@@ -39,5 +39,9 @@
       "5": []
     },
     "note": "Stundenplan: pro Wochentag (1 = Montag) eine Liste wie [\"08:00 Mathe\", \"09:45 Deutsch\"]"
+  },
+  "stt": {
+    "model": "onnx-community/whisper-small",
+    "language": "german"
   }
 }

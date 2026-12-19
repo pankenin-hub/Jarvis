@@ -9,4 +9,7 @@ contextBridge.exposeInMainWorld('jarvis', {
   news: () => ipcRenderer.invoke('data:news'),
   calendar: () => ipcRenderer.invoke('data:calendar'),
   system: () => ipcRenderer.invoke('data:system'),
+  transcribe: (audio) => ipcRenderer.invoke('stt:transcribe', audio),
+  sttStatus: () => ipcRenderer.invoke('stt:status'),
+  onSttStatus: (fn) => ipcRenderer.on('stt:status', (_e, s) => fn(s)),
 });

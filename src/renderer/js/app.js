@@ -159,14 +159,65 @@ const BARS = 32;
 $('wave').innerHTML = '<i></i>'.repeat(BARS);
 const bars = [...$('wave').children];
 let idlePhase = 0;
-const mic = createMicMeter((level, bands) => {
-  scene.setLevel(level);
-  if (!bands) return;
-  bars.forEach((b, i) => {
-    const v = bands[Math.floor((i / BARS) * bands.length * 0.5)] / 255;
-    b.style.transform = `scaleY(${0.12 + v * 0.88})`;
+const mic = createMicMeter(
+  (level, bands) => {
+    scene.setLevel(level);
+    if (!bands) return;
+    bars.forEach((b, i) => {
+      const v = bands[Math.floor((i / BARS) * bands.length * 0.5)] / 255;
+      b.style.transform = `scaleY(${0.12 + v * 0.88})`;
+    });
+  },
+  (audio) => handleUtterance(audio),
+  (speaking) => { if (mic.active) setLabel(speaking ? 'ICH HÖRE ZU …' : 'BEREIT', true); }
+);
+
+function setLabel(text, on = false) {
+  $('voice-label').textContent = text;
+  $('voice-label').classList.toggle('on', on);
+}
+
+// ---------- Spracherkennung ----------
+let sttState = { state: 'idle' };
+function showSttStatus(s) {
+  sttState = s;
+  if (s.state === 'loading') setLabel(`LADE SPRACHERKENNUNG … ${s.progress || 0} % (NUR BEIM ERSTEN MAL)`, true);
+  else if (s.state === 'error') setLabel('SPRACHERKENNUNG NICHT VERFÜGBAR');
+  else if (s.state === 'ready' && !mic.active) setLabel('LEERTASTE: MIKROFON AN');
+}
+if (api.onSttStatus) {
+  api.onSttStatus(showSttStatus);
+  api.sttStatus().then(showSttStatus);
+}
+
+// Vorläufige Antworten, bis Claude als Gehirn angebunden ist
+function localReply(text) {
+  const t = text.toLowerCase();
+  if (/hörst du|hören|verstehst du/.test(t)) return 'Ja, ich höre dich laut und deutlich.';
+  if (/^(hallo|hi|hey|guten (morgen|tag|abend))/.test(t) || /jarvis\W*$/.test(t)) return 'Hallo! Schön, dich zu hören.';
+  if (/wie spät|uhrzeit/.test(t)) return `Es ist ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.`;
+  return 'Verstanden. Richtig antworten kann ich, sobald mein Gehirn angeschlossen ist.';
+}
+
+let busy = Promise.resolve();
+function handleUtterance(audio) {
+  if (!api.transcribe) {
+    $('voice-text').textContent = 'Spracherkennung gibt es nur in der App.';
+    return;
+  }
+  busy = busy.then(async () => {
+    setLabel('VERARBEITE …', true);
+    const r = await api.transcribe(audio);
+    if (mic.active) setLabel('BEREIT', true);
+    if (!r.ok) {
+      $('voice-text').textContent = `Fehler bei der Spracherkennung: ${r.error}`;
+      return;
+    }
+    if (!r.text || /^[\s.,!?…-]*$/.test(r.text)) return;
+    $('voice-text').innerHTML = `<span class="heard">„${esc(r.text)}“</span><br>${esc(localReply(r.text))}`;
   });
-});
+}
+
 function idleWave() {
   if (!mic.active) {
     idlePhase += 0.05;
@@ -179,16 +230,16 @@ function idleWave() {
 async function toggleMic() {
   if (mic.active) {
     mic.stop();
-    $('voice-label').textContent = 'LEERTASTE: MIKROFON AN';
-    $('voice-label').classList.remove('on');
+    setLabel('LEERTASTE: MIKROFON AN');
     return;
   }
   try {
     await mic.start();
-    $('voice-label').textContent = 'ICH HÖRE ZU …';
-    $('voice-label').classList.add('on');
+    if (sttState.state === 'loading') showSttStatus(sttState);
+    else setLabel('BEREIT · SPRICH EINFACH', true);
   } catch (err) {
-    $('voice-label').textContent = 'KEIN MIKROFON GEFUNDEN';
+    console.error(err);
+    setLabel('KEIN MIKROFON GEFUNDEN');
   }
 }
 
