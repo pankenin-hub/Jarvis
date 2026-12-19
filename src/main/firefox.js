@@ -185,8 +185,15 @@ async function type(n, text, submit, confirmed) {
     const isSearch = await evaluate(`(() => { if (${SEARCH_HOSTS}.test(location.hostname) && /^(\\/|\\/search|\\/results|\\/wiki\\/.*)?$/.test(location.pathname)) return true; const el = document.querySelector('[data-jarvis="${Number(n)}"]'); const f = el && el.form; return !!el && (el.type === 'search' || el.getAttribute('role') === 'searchbox' || /such|search|query|^q$/i.test((el.name || '') + ' ' + (el.placeholder || '') + ' ' + (el.getAttribute('aria-label') || '')) || (f && f.getAttribute('role') === 'search')); })()`);
     if (!isSearch && !confirmed) throw new Error('Text ist eingetragen, aber noch nicht abgeschickt: Das ist kein Suchfeld. Frag zuerst nach und schicke erst nach klarer Zustimmung mit confirmed=true ab.');
     const ctx = await ensure();
+    const before = await evaluate('location.href');
+    await evaluate(`(() => { const el = document.querySelector('[data-jarvis="${Number(n)}"]'); el && el.focus(); return 'ok'; })()`);
     await send('input.performActions', { context: ctx, actions: [{ type: 'key', id: 'kb', actions: [{ type: 'keyDown', value: '\uE007' }, { type: 'keyUp', value: '\uE007' }] }] });
     await new Promise((r2) => setTimeout(r2, 1500));
+    // Hat Enter nichts bewirkt, das Formular direkt abschicken
+    if ((await evaluate('location.href').catch(() => before)) === before) {
+      await evaluate(`(() => { const el = document.querySelector('[data-jarvis="${Number(n)}"]'); const f = el && el.form; if (f) { f.requestSubmit ? f.requestSubmit() : f.submit(); } return 'ok'; })()`).catch(() => {});
+      await new Promise((r2) => setTimeout(r2, 1500));
+    }
   }
   return read();
 }
