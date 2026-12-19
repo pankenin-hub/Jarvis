@@ -1,0 +1,186 @@
+// Firefox per Sprache: Erics normales Firefox (mit seinen Logins) wird über die eingebaute
+// Fernsteuerung (WebDriver BiDi) bedient: Seiten öffnen, lesen, scrollen, klicken, tippen.
+// Damit das geht, muss Firefox mit „--remote-debugging-port“ gestartet sein. Läuft Firefox schon
+// ohne, bittet Jarvis darum, es einmal zu schließen – zwei Firefox mit demselben Profil gehen nicht.
+// Das Fenster wird unter KDE per KWin-Skript rechts oben platziert (ca. 2/3 Breite × 2/3 Höhe).
+const { spawn, execFile } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const PORT = 9222;
+let ws = null;
+let nextId = 1;
+const pending = new Map();
+let context = null; // aktueller Tab
+
+function sh(cmd, args) {
+  return new Promise((resolve) => execFile(cmd, args, { timeout: 5000 }, (err, out) => resolve(err ? '' : String(out))));
+}
+
+async function firefoxRunning() {
+  return (await sh('pgrep', ['-x', 'firefox'])).trim() !== '' || (await sh('pgrep', ['-f', '/usr/lib/firefox/firefox'])).trim() !== '';
+}
+
+async function portOpen() {
+  try {
+    const r = await fetch(`http://127.0.0.1:${PORT}/json/version`, { signal: AbortSignal.timeout(800) });
+    return r.ok || r.status === 404;
+  } catch (e) {
+    // BiDi-only Firefox antwortet ggf. ohne /json – dann zählt, ob überhaupt jemand lauscht
+    return !/ECONNREFUSED|fetch failed|timeout/i.test(String(e && (e.cause || e)));
+  }
+}
+
+function send(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    if (!ws || ws.readyState !== 1) return reject(new Error('Keine Verbindung zu Firefox'));
+    const id = nextId++;
+    pending.set(id, { resolve, reject });
+    ws.send(JSON.stringify({ id, method, params }));
+    setTimeout(() => pending.has(id) && (pending.delete(id), reject(new Error(`Firefox antwortet nicht (${method})`))), 20000);
+  });
+}
+
+async function connect() {
+  if (ws && ws.readyState === 1) return;
+  await new Promise((resolve, reject) => {
+    const sock = new WebSocket(`ws://127.0.0.1:${PORT}/session`);
+    sock.onopen = () => resolve();
+    sock.onerror = () => reject(new Error('Verbindung zu Firefox fehlgeschlagen'));
+    sock.onclose = () => {
+      if (ws === sock) ws = null;
+      context = null;
+    };
+    sock.onmessage = (ev) => {
+      let msg;
+      try {
+        msg = JSON.parse(ev.data);
+      } catch {
+        return;
+      }
+      if (msg.id && pending.has(msg.id)) {
+        const p = pending.get(msg.id);
+        pending.delete(msg.id);
+        msg.type === 'error' ? p.reject(new Error(msg.message || msg.error)) : p.resolve(msg.result);
+      }
+    };
+    ws = sock;
+  });
+  await send('session.new', { capabilities: {} });
+}
+
+// Firefox (falls nötig) starten, verbinden, Fenster platzieren
+async function ensure() {
+  if (!(await portOpen())) {
+    if (await firefoxRunning()) {
+      throw new Error('Firefox läuft schon, aber ohne Fernsteuerung. Bitte Firefox einmal schließen, dann öffne ich es neu, so dass ich es bedienen kann.');
+    }
+    const p = spawn('firefox', ['--remote-debugging-port', String(PORT)], { detached: true, stdio: 'ignore' });
+    p.unref();
+    for (let i = 0; i < 40 && !(await portOpen()); i++) await new Promise((r) => setTimeout(r, 250));
+    setTimeout(() => placeWindow(), 1500);
+  }
+  await connect();
+  if (!context) {
+    const tree = await send('browsingContext.getTree', { maxDepth: 0 });
+    context = tree.contexts[0] && tree.contexts[0].context;
+  }
+  return context;
+}
+
+// KDE/KWin: Firefox rechts oben platzieren und nach vorne holen
+async function placeWindow() {
+  const script = `
+    for (const w of workspace.windowList()) {
+      if (String(w.resourceClass).toLowerCase() === 'firefox' && w.normalWindow) {
+        const a = workspace.clientArea(KWin.MaximizeArea, w);
+        w.setMaximize(false, false);
+        w.frameGeometry = { x: a.x + Math.round(a.width / 3), y: a.y, width: Math.round(a.width * 2 / 3), height: Math.round(a.height * 2 / 3) };
+        workspace.activeWindow = w;
+      }
+    }`;
+  const file = path.join(os.tmpdir(), `jarvis-kwin-${process.pid}.js`);
+  fs.writeFileSync(file, script);
+  const q = (await sh('which', ['qdbus6'])).trim() ? 'qdbus6' : 'qdbus';
+  const id = (await sh(q, ['org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.loadScript', file, 'jarvis-firefox'])).trim();
+  if (id) {
+    await sh(q, ['org.kde.KWin', `/Scripting/Script${id}`, 'org.kde.kwin.Script.run']);
+    await sh(q, ['org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.unloadScript', 'jarvis-firefox']);
+  }
+  fs.unlink(file, () => {});
+}
+
+async function evaluate(expr) {
+  const ctx = await ensure();
+  const r = await send('script.evaluate', { expression: expr, target: { context: ctx }, awaitPromise: true, resultOwnership: 'none' });
+  if (r.type === 'exception') throw new Error(r.exceptionDetails && r.exceptionDetails.text ? r.exceptionDetails.text : 'Fehler auf der Seite');
+  const v = r.result;
+  return v && 'value' in v ? v.value : null;
+}
+
+// Seite lesen: Titel, Adresse, sichtbarer Text und nummerierte Bedienelemente
+const READ_JS = `(() => {
+  const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 2 && r.height > 2 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const els = [...document.querySelectorAll('a[href], button, input:not([type=hidden]), textarea, select, [role=button], [role=link], [contenteditable=true]')].filter(vis).slice(0, 120);
+  els.forEach((el, i) => el.setAttribute('data-jarvis', String(i + 1)));
+  const label = (el) => (el.getAttribute('aria-label') || el.innerText || el.value || el.placeholder || el.title || el.name || '').trim().replace(/\\s+/g, ' ').slice(0, 80);
+  const kind = (el) => el.type === 'password' ? 'passwortfeld' : el.matches('input,textarea,[contenteditable=true]') ? 'eingabe' : el.tagName === 'SELECT' ? 'auswahl' : el.tagName === 'A' ? 'link' : 'knopf';
+  const text = (document.body ? document.body.innerText : '').replace(/\\n{3,}/g, '\\n\\n').slice(0, 6000);
+  return JSON.stringify({ titel: document.title, adresse: location.href, text, elemente: els.map((el, i) => (i + 1) + ': ' + kind(el) + ' „' + label(el) + '“') });
+})()`;
+
+async function open(url) {
+  const ctx = await ensure();
+  await send('browsingContext.navigate', { context: ctx, url, wait: 'interactive' });
+  placeWindow();
+  return read();
+}
+
+async function read() {
+  const out = await evaluate(READ_JS);
+  return out ? JSON.parse(out) : {};
+}
+
+async function click(n) {
+  const r = await evaluate(`(() => { const el = document.querySelector('[data-jarvis="${Number(n)}"]'); if (!el) return 'nicht gefunden'; el.scrollIntoView({block:'center'}); el.click(); return 'ok'; })()`);
+  if (r !== 'ok') throw new Error('Element nicht gefunden – Seite bitte neu lesen');
+  await new Promise((r2) => setTimeout(r2, 1200));
+  return read();
+}
+
+async function type(n, text, submit) {
+  const r = await evaluate(`(() => {
+    const el = document.querySelector('[data-jarvis="${Number(n)}"]');
+    if (!el) return 'nicht gefunden';
+    if (el.type === 'password') return 'passwort';
+    el.focus();
+    if (el.isContentEditable) el.textContent = ${JSON.stringify(String(text))};
+    else { const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set; set.call(el, ${JSON.stringify(String(text))}); }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return 'ok';
+  })()`);
+  if (r === 'passwort') throw new Error('In Passwortfelder tippe ich grundsätzlich nicht.');
+  if (r !== 'ok') throw new Error('Feld nicht gefunden – Seite bitte neu lesen');
+  if (submit) {
+    const ctx = await ensure();
+    await send('input.performActions', { context: ctx, actions: [{ type: 'key', id: 'kb', actions: [{ type: 'keyDown', value: '\uE007' }, { type: 'keyUp', value: '\uE007' }] }] });
+    await new Promise((r2) => setTimeout(r2, 1500));
+  }
+  return read();
+}
+
+async function scroll(direction) {
+  const dy = { down: 0.8, up: -0.8, top: -1e6, bottom: 1e6 }[direction] || 0.8;
+  await evaluate(`window.scrollBy({ top: ${Math.abs(dy) > 10 ? dy : `innerHeight * ${dy}`}, behavior: 'smooth' }), 'ok'`);
+  return 'ok';
+}
+
+async function back() {
+  await evaluate('history.back(), "ok"');
+  await new Promise((r) => setTimeout(r, 1200));
+  return read();
+}
+
+module.exports = { open, read, click, type, scroll, back, placeWindow };
