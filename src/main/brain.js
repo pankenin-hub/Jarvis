@@ -12,6 +12,18 @@ const spotifyWeb = require('./spotify-web');
 // Alltag läuft über ein günstiges Modell (Erics Entscheidung: Guthaben schonen).
 // Aufgaben mit Gmail, Canva, Kahoot, Drive laufen über Claude Code mit Erics claude.ai-Anmeldung (agent.js).
 const MODEL_DEFAULT = 'claude-haiku-5-5';
+// Auf Zuruf („denk gründlich nach“, „nimm das starke Modell“) für diese eine Frage das starke Modell
+const STRONG_MODEL_DEFAULT = 'claude-opus-5-5';
+const STRONG_EFFORT_DEFAULT = 'high';
+const STRONG_PHRASES = [
+  /(?:^|[\s,])(denk|überleg)\S*[^.?!]{0,25}\b(gründlich|genau|intensiv|ausführlich|scharf|richtig)/i,
+  /\b(starke|stärkere|bessere|schlauere|klügere)[nsm]?\s+(modell|gehirn|ki)\b/i,
+  /\b(nimm|benutz|benutze|verwende|mit)\s+(dem\s+|das\s+)?opus\b/i,
+  /\bvolle\s+(denk)?leistung\b/i,
+];
+function wantsStrong(text) {
+  return STRONG_PHRASES.some((r) => r.test(text));
+}
 // Nur diese Modelle kennen die serverseitige Ersatzmodell-Funktion
 const FALLBACK_MODELS = ['claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5', 'claude-fable-5-1', 'claude-fable-5-2'];
 const IDLE_RESET_MS = 10 * 60 * 1000; // nach 10 Minuten Pause beginnt ein neues Gespräch
@@ -37,6 +49,7 @@ Was du weißt und kannst:
 - Meldet ein Werkzeug, dass ein Limit erreicht ist, hörst du sofort auf und sagst es {NAME}.
 - Für alles mit E-Mails (Gmail), Canva, Kahoot oder Google Drive nutzt du use_connector. Beschreibe die Aufgabe darin vollständig und konkret (wer, was, welcher Ton). Das dauert etwas, sag vorher kurz „Einen Moment“. 
 - E-Mails werden NIE ohne Bestätigung verschickt: Erst use_connector ohne confirmed_send, damit die Mail formuliert und im Vorschaufenster gezeigt wird. Lies Empfänger und Betreff vor und frag „Soll ich sie so abschicken?“. Erst wenn {NAME} klar zustimmt, rufst du use_connector erneut mit confirmed_send=true und dem vollständigen Mailtext auf.
+- Bei schweren Aufgaben (knifflige Mathe- oder Logikaufgaben, längere Texte, gründliche Recherche, wichtige Entscheidungen) oder wenn {NAME} dich bittet, gründlicher nachzudenken, rufst du think_harder auf. Dann übernimmt für diese Frage ein stärkeres Modell.
 - Musik steuerst du mit dem Werkzeug spotify. Nach dem Starten von Musik antwortest du nur ganz kurz (z. B. „Läuft.“).
 - Programme starten kannst du noch nicht; sag das ehrlich, wenn danach gefragt wird.`;
 
@@ -77,6 +90,16 @@ const TOOLS = [
       type: 'object',
       properties: { url: { type: 'string', description: 'Vollständige Adresse mit https://' } },
       required: ['url'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'think_harder',
+    description:
+      'Schaltet für den Rest dieser Frage auf ein stärkeres, gründlicheres Modell um. Nutzen bei schweren Aufgaben oder wenn der Nutzer ausdrücklich gründliches Nachdenken bzw. das starke Modell möchte. Danach geht es automatisch zurück zum normalen Modell.',
+    input_schema: {
+      type: 'object',
+      properties: { reason: { type: 'string', description: 'Kurz, warum' } },
       additionalProperties: false,
     },
   },
@@ -201,6 +224,8 @@ function validate(name, input) {
       return typeof input.query === 'string' && input.query.trim() ? null : 'query fehlt';
     case 'open_website':
       return typeof input.url === 'string' && /^https?:\/\//i.test(input.url) ? null : 'url muss mit http(s):// beginnen';
+    case 'think_harder':
+      return input.reason === undefined || typeof input.reason === 'string' ? null : 'reason muss Text sein';
     case 'set_theme':
       return ['plasma', 'holo'].includes(input.theme) ? null : 'theme ungültig';
     case 'spotify':
@@ -306,8 +331,11 @@ function createBrain(config, hooks) {
   const key = (config.anthropic && config.anthropic.apiKey) || undefined;
   // Ohne Schlüssel in config.json nimmt das SDK ANTHROPIC_API_KEY oder ein `ant auth login`-Profil
   const client = new Anthropic(key ? { apiKey: key } : {});
-  const model = (config.anthropic && config.anthropic.model) || MODEL_DEFAULT;
-  const effort = (config.anthropic && config.anthropic.effort) || 'low';
+  const a = config.anthropic || {};
+  const baseModel = a.model || MODEL_DEFAULT;
+  const baseEffort = a.effort || 'low';
+  const strongModel = a.strongModel || STRONG_MODEL_DEFAULT;
+  const strongEffort = a.strongEffort || STRONG_EFFORT_DEFAULT;
   const loc = config.location || {};
   const place = [loc.address, loc.city].filter(Boolean).join(', ');
   const system =
@@ -330,14 +358,22 @@ function createBrain(config, hooks) {
     const city = (config.location && config.location.city) || '';
     messages.push({ role: 'user', content: `[${now}${city ? ', Ort: ' + city : ''}]\n${text}` });
 
+    // Normal: günstiges Modell. Auf Zuruf oder per think_harder: starkes Modell, nur für diese Frage.
+    let strong = wantsStrong(text);
+    if (strong && hooks.onModel) hooks.onModel(strongModel);
+
     let answer = '';
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+      const model = strong ? strongModel : baseModel;
+      const effort = strong ? strongEffort : baseEffort;
+      // Das starke Modell braucht think_harder nicht mehr
+      const tools = strong ? TOOLS.filter((t) => t.name !== 'think_harder') : TOOLS;
       const stream = client.beta.messages.stream({
         model,
         max_tokens: 16000,
         system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
         output_config: { effort },
-        tools: [...TOOLS, ...serverTools],
+        tools: [...tools, ...serverTools],
         messages,
         // Lehnt das Modell eine Anfrage aus Sicherheitsgründen ab, springt serverseitig ein Ersatzmodell ein
         ...(FALLBACK_MODELS.includes(model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
@@ -360,6 +396,12 @@ function createBrain(config, hooks) {
       for (const block of msg.content) {
         if (block.type !== 'tool_use') continue;
         hooks.onTool(block.name, block.input);
+        if (block.name === 'think_harder') {
+          if (!strong && hooks.onModel) hooks.onModel(strongModel);
+          strong = true;
+          results.push({ type: 'tool_result', tool_use_id: block.id, content: 'Umgeschaltet: Ab jetzt antwortet das starke Modell auf diese Frage. Denk gründlich nach.' });
+          continue;
+        }
         let r;
         try {
           r = await runTool(block.name, block.input, { config, onTheme: hooks.onTheme, onPreview: hooks.onPreview, closePreview: hooks.closePreview });
