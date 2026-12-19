@@ -7,8 +7,11 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createPlasmaOrb } from './orbs/plasma.js';
 import { createGlobeOrb } from './orbs/globe.js';
+import { createDepthKit } from './orbs/depth.js';
 
 const ORBS = { plasma: createPlasmaOrb, holo: createGlobeOrb };
+// Farben der Glashülle je Design
+const DEPTH = { plasma: { rim: '#9b7bff', tint: '#2fd4ff' }, holo: { rim: '#ffb347', tint: '#ffd27a' } };
 
 export function createScene(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -36,6 +39,7 @@ export function createScene(canvas) {
   let listenTarget = 0;
 
   let orb = null;
+  let depth = null; // Glashülle, Ringe, Bodenschein
   let level = 0; // geglättete Lautstärke 0–1
   let target = 0;
   const start = performance.now();
@@ -43,11 +47,18 @@ export function createScene(canvas) {
 
   function setTheme(name) {
     if (orb) {
-      scene.remove(orb.object);
+      orb.object.parent && orb.object.parent.remove(orb.object);
       orb.dispose();
     }
     orb = (ORBS[name] || ORBS.plasma)();
-    scene.add(orb.object);
+    if (depth) {
+      scene.remove(depth.object);
+      depth.dispose();
+    }
+    depth = createDepthKit(DEPTH[name] || DEPTH.plasma);
+    // Kugel in die schwebende Gruppe hängen, damit beide gemeinsam schweben
+    depth.object.add(orb.object);
+    scene.add(depth.object);
     Object.assign(bloom, orb.bloom);
   }
 
@@ -73,6 +84,7 @@ export function createScene(canvas) {
     const t = ((performance.now() - start) / 1000) * speed;
     level += (target - level) * 0.15;
     if (orb) orb.update(t, level);
+    if (depth) depth.update(t, level);
     listen += (listenTarget - listen) * 0.12;
     listenGlow.material.opacity = listen * (0.75 + Math.sin(t * 4) * 0.12 + level * 0.25);
     listenGlow.scale.setScalar(5.2 + listen * (0.2 + level * 0.6));
