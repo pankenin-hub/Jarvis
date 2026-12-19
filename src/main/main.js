@@ -50,6 +50,7 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => {
     cb(permission === 'media');
   });
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
   ipcMain.handle('data:weather', () => sources.weather(config));
   ipcMain.handle('data:bitcoin', () => sources.bitcoin(config));
   ipcMain.handle('data:news', () => sources.news(config));

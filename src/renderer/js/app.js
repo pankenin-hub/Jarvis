@@ -27,7 +27,11 @@ function nextTheme() {
   const keys = Object.keys(THEMES);
   applyTheme(keys[(keys.indexOf(document.body.dataset.theme) + 1) % keys.length]);
 }
-$('theme-btn').addEventListener('click', nextTheme);
+$('theme-btn').addEventListener('click', (e) => {
+  nextTheme();
+  // Fokus wieder abgeben, sonst würde die Leertaste danach den Knopf drücken statt das Mikrofon zu schalten
+  e.currentTarget.blur();
+});
 
 // ---------- Uhr ----------
 function tickClock() {
@@ -190,9 +194,14 @@ async function toggleMic() {
 
 // ---------- Tastatur ----------
 window.addEventListener('keydown', (e) => {
-  if (e.target.closest && e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return;
+  if (e.repeat) return;
   if (e.key === 'd' || e.key === 'D') nextTheme();
-  if (e.code === 'Space') { e.preventDefault(); toggleMic(); }
+  if (e.code === 'Space') {
+    // Leertaste ist immer das Mikrofon, auch wenn gerade ein Knopf den Fokus hat
+    e.preventDefault();
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+    toggleMic();
+  }
 });
 
 // ---------- Start ----------
