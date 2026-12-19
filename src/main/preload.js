@@ -12,4 +12,11 @@ contextBridge.exposeInMainWorld('jarvis', {
   transcribe: (audio) => ipcRenderer.invoke('stt:transcribe', audio),
   sttStatus: () => ipcRenderer.invoke('stt:status'),
   onSttStatus: (fn) => ipcRenderer.on('stt:status', (_e, s) => fn(s)),
+  ask: (text) => ipcRenderer.invoke('brain:ask', text),
+  resetConversation: () => ipcRenderer.invoke('brain:reset'),
+  stopSpeaking: () => ipcRenderer.invoke('tts:stop'),
+  onDelta: (fn) => ipcRenderer.on('brain:delta', (_e, t) => fn(t)),
+  onTool: (fn) => ipcRenderer.on('brain:tool', (_e, name, input) => fn(name, input)),
+  onTheme: (fn) => ipcRenderer.on('ui:theme', (_e, t) => fn(t)),
+  onSpeaking: (fn) => ipcRenderer.on('tts:state', (_e, on) => fn(on)),
 });

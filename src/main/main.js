@@ -7,6 +7,8 @@ const path = require('path');
 const { loadConfig } = require('./config');
 const sources = require('./sources');
 const stt = require('./stt');
+const tts = require('./tts');
+const { createBrain, describeError } = require('./brain');
 
 // GPU-Beschleunigung auch dann erzwingen, wenn Chromium den Treiber sonst sperren würde
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
@@ -69,6 +71,36 @@ app.whenReady().then(() => {
   ipcMain.handle('stt:status', () => stt.getStatus());
 
   const win = createWindow();
+  const send = (ch, ...args) => !win.isDestroyed() && win.webContents.send(ch, ...args);
+
+  const brain = createBrain(config, {
+    onDelta: (t) => send('brain:delta', t),
+    onTool: (name, input) => send('brain:tool', name, input),
+    onTheme: (theme) => send('ui:theme', theme),
+  });
+  let asking = Promise.resolve();
+  ipcMain.handle('brain:ask', (_e, text) => {
+    asking = asking.then(async () => {
+      try {
+        const answer = await brain.ask(text);
+        send('tts:state', true);
+        await tts.speak(config, answer);
+        send('tts:state', false);
+        return { ok: true, text: answer };
+      } catch (err) {
+        console.error('[Jarvis] Gehirn:', err);
+        const msg = describeError(err);
+        send('tts:state', true);
+        await tts.speak(config, msg);
+        send('tts:state', false);
+        return { ok: false, error: msg };
+      }
+    });
+    return asking;
+  });
+  ipcMain.handle('brain:reset', () => brain.reset());
+  ipcMain.handle('tts:stop', () => tts.stop());
+
   stt.onStatus((s) => !win.isDestroyed() && win.webContents.send('stt:status', s));
   // Spracherkennung schon im Hintergrund laden, damit der erste Satz schnell geht
   win.webContents.once('did-finish-load', () => stt.loadPipeline(config).catch(() => {}));
@@ -79,5 +111,8 @@ app.whenReady().then(() => {
   globalShortcut.register('CommandOrControl+Shift+I', () => win.webContents.toggleDevTools());
 });
 
-app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+  tts.stop();
+});
 app.on('window-all-closed', () => app.quit());

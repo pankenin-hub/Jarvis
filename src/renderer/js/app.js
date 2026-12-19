@@ -190,17 +190,54 @@ if (api.onSttStatus) {
   api.sttStatus().then(showSttStatus);
 }
 
-// Vorläufige Antworten, bis Claude als Gehirn angebunden ist
-function localReply(text) {
-  const t = text.toLowerCase();
-  if (/hörst du|hören|verstehst du/.test(t)) return 'Ja, ich höre dich laut und deutlich.';
-  if (/^(hallo|hi|hey|guten (morgen|tag|abend))/.test(t) || /jarvis\W*$/.test(t)) return 'Hallo! Schön, dich zu hören.';
-  if (/wie spät|uhrzeit/.test(t)) return `Es ist ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.`;
-  return 'Verstanden. Richtig antworten kann ich, sobald mein Gehirn angeschlossen ist.';
+// ---------- Gespräch mit Claude ----------
+let speaking = false;
+let thinking = false;
+let answerText = '';
+
+let showExchange = function (question, answer) {
+  $('voice-text').innerHTML = `<span class="heard">„${esc(question)}“</span><br>${esc(answer)}`;
+};
+
+async function askJarvis(text) {
+  if (!api.ask) {
+    showExchange(text, 'Das Gehirn gibt es nur in der App.');
+    return;
+  }
+  thinking = true;
+  answerText = '';
+  setLabel('DENKE NACH …', true);
+  showExchange(text, '…');
+  const r = await api.ask(text);
+  thinking = false;
+  showExchange(text, r.ok ? r.text : r.error);
+  setLabel(mic.active ? 'BEREIT' : 'LEERTASTE: MIKROFON AN', mic.active);
+}
+
+if (api.onDelta) {
+  let lastQuestion = '';
+  const origShow = showExchange;
+  showExchange = (q, a) => { lastQuestion = q; origShow(q, a); };
+  api.onDelta((t) => {
+    answerText += t;
+    origShow(lastQuestion, answerText.trim() || '…');
+  });
+  api.onTool((name) => {
+    const labels = { get_dashboard: 'SCHAUE NACH …', show_video: 'ÖFFNE VIDEOS …', open_website: 'ÖFFNE WEBSEITE …', set_theme: 'WECHSLE DESIGN …' };
+    setLabel(labels[name] || 'ARBEITE …', true);
+  });
+  api.onTheme((t) => applyTheme(t));
+  api.onSpeaking((on) => {
+    speaking = on;
+    if (on) setLabel('SPRICHT … (ESC ZUM STOPPEN)', true);
+    else setLabel(mic.active ? 'BEREIT' : 'LEERTASTE: MIKROFON AN', mic.active);
+  });
 }
 
 let busy = Promise.resolve();
 function handleUtterance(audio) {
+  // Während Jarvis selbst spricht oder nachdenkt, nicht zuhören (sonst hört er sich selbst)
+  if (speaking || thinking) return;
   if (!api.transcribe) {
     $('voice-text').textContent = 'Spracherkennung gibt es nur in der App.';
     return;
@@ -208,15 +245,40 @@ function handleUtterance(audio) {
   busy = busy.then(async () => {
     setLabel('VERARBEITE …', true);
     const r = await api.transcribe(audio);
-    if (mic.active) setLabel('BEREIT', true);
     if (!r.ok) {
       $('voice-text').textContent = `Fehler bei der Spracherkennung: ${r.error}`;
+      if (mic.active) setLabel('BEREIT', true);
       return;
     }
-    if (!r.text || /^[\s.,!?…-]*$/.test(r.text)) return;
-    $('voice-text').innerHTML = `<span class="heard">„${esc(r.text)}“</span><br>${esc(localReply(r.text))}`;
+    if (!r.text || /^[\s.,!?…-]*$/.test(r.text)) {
+      if (mic.active) setLabel('BEREIT', true);
+      return;
+    }
+    await askJarvis(r.text);
   });
 }
+
+// ---------- Texteingabe (Enter) ----------
+const input = $('text-input');
+function openInput() {
+  input.parentElement.hidden = false;
+  input.focus();
+}
+input.addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.key === 'Escape') {
+    input.value = '';
+    input.parentElement.hidden = true;
+    input.blur();
+  }
+  if (e.key === 'Enter' && input.value.trim()) {
+    const text = input.value.trim();
+    input.value = '';
+    input.parentElement.hidden = true;
+    input.blur();
+    if (!thinking) askJarvis(text);
+  }
+});
 
 function idleWave() {
   if (!mic.active) {
@@ -245,7 +307,9 @@ async function toggleMic() {
 
 // ---------- Tastatur ----------
 window.addEventListener('keydown', (e) => {
-  if (e.repeat) return;
+  if (e.repeat || e.target === input) return;
+  if (e.key === 'Enter') { e.preventDefault(); openInput(); return; }
+  if (e.key === 'Escape' && api.stopSpeaking) { api.stopSpeaking(); return; }
   if (e.key === 'd' || e.key === 'D') nextTheme();
   if (e.code === 'Space') {
     // Leertaste ist immer das Mikrofon, auch wenn gerade ein Knopf den Fokus hat

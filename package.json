@@ -1,6 +1,6 @@
 {
   "name": "jarvis",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Persönlicher KI-Assistent im Iron-Man-Stil",
   "main": "src/main/main.js",
   "scripts": {
@@ -9,6 +9,7 @@
   },
   "license": "UNLICENSED",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "@fontsource-variable/exo-2": "^5.3.1",
     "@fontsource/rajdhani": "^5.3.1",
     "@fontsource/share-tech-mono": "^5.3.1",

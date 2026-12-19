@@ -3,8 +3,9 @@
 Persönlicher KI-Assistent im Stil von J.A.R.V.I.S. aus *Iron Man*: ein Vollbild-HUD mit einer
 leuchtenden 3D-Kugel in der Mitte, die mit der Grafikkarte gerendert wird, und aktuellen Infos am Rand.
 
-**Stand 0.2:** Oberfläche mit zwei Designs, echte Daten für Wetter, Bitcoin, Nachrichten, Kalender und System.
-Spracherkennung (Whisper, offline): Jarvis zeigt an, was er verstanden hat. Claude als „Gehirn“ und die Stimme folgen.
+**Stand 0.3:** Oberfläche mit zwei Designs, echte Daten für Wetter, Bitcoin, Nachrichten, Kalender und System.
+Spracherkennung (Whisper, offline), Claude als „Gehirn“ (mit Websuche, Dashboard-Daten, Erklärvideos) und
+eine vorläufige Stimme (espeak-ng). Eine natürlichere Stimme (Piper) folgt.
 
 | Design | Beschreibung |
 | --- | --- |
@@ -39,9 +40,29 @@ npm run start:window # im Fenster, zum Ausprobieren
 | --- | --- |
 | **D** oder Knopf oben rechts | Design wechseln (wird gemerkt) |
 | **Leertaste** | Mikrofon an/aus – sprich einfach, nach einer kurzen Pause zeigt Jarvis, was er verstanden hat |
+| **Enter** | Frage eintippen statt sprechen |
+| **Esc** | Jarvis beim Sprechen unterbrechen |
 | **F11** | Vollbild an/aus |
 | **Strg+Q** | Beenden |
 | Strg+Umschalt+I | Entwicklerwerkzeuge (bei Problemen) |
+
+## Claude als Gehirn (API-Schlüssel)
+
+Jarvis denkt mit Claude über die Anthropic-API. Das ist ein eigenes Konto mit eigener Abrechnung
+(nach Verbrauch), getrennt von einem claude.ai-Abo.
+
+1. Auf [console.anthropic.com](https://console.anthropic.com) anmelden, Guthaben aufladen und unter **API Keys** einen Schlüssel erstellen.
+2. In `config.json` eintragen:
+   ```json
+   "anthropic": { "apiKey": "sk-ant-…", "model": "claude-opus-5-5", "effort": "low" }
+   ```
+3. Jarvis neu starten.
+
+Den Schlüssel niemals weitergeben oder auf GitHub hochladen (`config.json` ist davon ausgeschlossen).
+Alternativ liest Jarvis auch die Umgebungsvariable `ANTHROPIC_API_KEY`.
+
+Jarvis kann: Fragen beantworten, im Web suchen, Wetter/Bitcoin/Nachrichten/Termine abfragen,
+YouTube-Erklärvideos und Webseiten öffnen, das Design wechseln. Programme starten folgt später.
 
 ## Spracherkennung
 
