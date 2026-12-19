@@ -2,8 +2,11 @@
   "name": "Eric",
   "location": {
     "city": "Berlin",
-    "latitude": null,
-    "longitude": null
+    "address": "",
+    "region": "",
+    "country": "DE",
+    "lat": null,
+    "lon": null
   },
   "refreshSeconds": {
     "weather": 900,
@@ -63,5 +66,12 @@
   },
   "ui": {
     "showText": false
+  },
+  "wake": {
+    "enabled": true,
+    "words": [
+      "jarvis"
+    ],
+    "followUpSeconds": 8
   }
 }

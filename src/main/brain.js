@@ -127,7 +127,16 @@ function createBrain(config, hooks) {
   const client = new Anthropic(key ? { apiKey: key } : {});
   const model = (config.anthropic && config.anthropic.model) || MODEL_DEFAULT;
   const effort = (config.anthropic && config.anthropic.effort) || 'low';
-  const system = SYSTEM_PROMPT.replaceAll('{NAME}', config.name || 'Eric');
+  const loc = config.location || {};
+  const place = [loc.address, loc.city].filter(Boolean).join(', ');
+  const system =
+    SYSTEM_PROMPT.replaceAll('{NAME}', config.name || 'Eric') +
+    (place ? `\n\nStandort: Du befindest dich in ${place}. Wenn {NAME} nach Wetter, Wegen, Öffnungszeiten oder Dingen „in der Nähe“ fragt, beziehe dich auf diesen Ort, ohne nachzufragen.`.replaceAll('{NAME}', config.name || 'Eric') : '');
+  const serverTools = SERVER_TOOLS.map((t) =>
+    t.type.startsWith('web_search') && loc.city
+      ? { ...t, user_location: { type: 'approximate', city: loc.city, region: loc.region || undefined, country: loc.country || 'DE', timezone: 'Europe/Berlin' } }
+      : t
+  );
 
   let messages = [];
   let lastActivity = 0;
@@ -147,7 +156,7 @@ function createBrain(config, hooks) {
         max_tokens: 16000,
         system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
         output_config: { effort },
-        tools: [...TOOLS, ...SERVER_TOOLS],
+        tools: [...TOOLS, ...serverTools],
         messages,
         // Lehnt das Modell eine Anfrage aus Sicherheitsgründen ab, springt serverseitig ein Ersatzmodell ein
         betas: ['server-side-fallback-2026-07-01'],

@@ -169,8 +169,35 @@ const mic = createMicMeter(
     });
   },
   (audio) => handleUtterance(audio),
-  (on) => { userSpeaking = on; if (mic.active) setLabel(on ? 'ICH HÖRE ZU … (LEERTASTE = FERTIG)' : 'BEREIT', true); }
+  (on) => {
+    userSpeaking = on;
+    if (on) heardWhileArmed = isArmed();
+    if (mic.active) setLabel(on ? 'ICH HÖRE ZU … (LEERTASTE = FERTIG)' : idleLabel(), true);
+  }
 );
+
+// ---------- Aktivierungswort „Jarvis“ ----------
+// Das Mikrofon läuft dauerhaft. Jarvis reagiert nur, wenn ein Satz mit „Jarvis“ beginnt –
+// oder kurz nach seiner eigenen Antwort (Rückfrage) bzw. nach der Leertaste.
+let armedUntil = 0;
+let heardWhileArmed = false;
+const wakeOn = () => !config.wake || config.wake.enabled !== false;
+const isArmed = () => !wakeOn() || Date.now() < armedUntil;
+function arm(seconds) {
+  armedUntil = Date.now() + seconds * 1000;
+}
+function idleLabel() {
+  if (!wakeOn()) return 'BEREIT';
+  return isArmed() ? 'JA? ICH HÖRE …' : 'SAG „JARVIS“ …';
+}
+// Liefert den Satz ohne Aktivierungswort, oder null wenn Jarvis nicht gemeint war
+function stripWakeWord(text) {
+  const words = (config.wake && config.wake.words) || ['jarvis'];
+  const re = new RegExp(`^\\W*(?:(?:hey|hallo|hi|okay|ok|he|hej|na)\\W+)?(?:${words.join('|')})\\b[\\s,.!?:;-]*`, 'i');
+  const m = text.match(re);
+  if (!m) return null;
+  return text.slice(m[0].length).trim();
+}
 
 function setLabel(text, on = false) {
   $('voice-label').textContent = text;
@@ -262,7 +289,25 @@ function handleUtterance(audio) {
       if (mic.active) setLabel('BEREIT', true);
       return;
     }
-    await askJarvis(r.text);
+    let question = r.text;
+    if (wakeOn()) {
+      const rest = stripWakeWord(question);
+      if (rest === null && !heardWhileArmed) {
+        // Nicht angesprochen: ignorieren
+        if (mic.active) setLabel(idleLabel(), true);
+        return;
+      }
+      if (rest !== null) question = rest;
+      if (!question || /^[\s.,!?…-]*$/.test(question)) {
+        // Nur „Jarvis“ gesagt: auf die eigentliche Frage warten
+        arm((config.wake && config.wake.followUpSeconds) || 8);
+        setLabel('JA? ICH HÖRE …', true);
+        return;
+      }
+    }
+    await askJarvis(question);
+    if (wakeOn()) arm((config.wake && config.wake.followUpSeconds) || 8);
+    if (mic.active) setLabel(idleLabel(), true);
   });
 }
 
@@ -304,15 +349,31 @@ async function toggleMic() {
     mic.finishNow();
     return;
   }
-  if (mic.active) {
-    mic.stop();
-    setLabel('LEERTASTE: MIKROFON AN');
+  // Mit Aktivierungswort: Leertaste heißt „ich spreche jetzt mit dir“ (ohne „Jarvis“ zu sagen)
+  if (mic.active && wakeOn()) {
+    arm(8);
+    setLabel('JA? ICH HÖRE …', true);
     return;
   }
+  if (mic.active) {
+    stopMic();
+    return;
+  }
+  await startMic();
+  if (wakeOn()) {
+    arm(8);
+    setLabel('JA? ICH HÖRE …', true);
+  }
+}
+function stopMic() {
+  mic.stop();
+  setLabel('MIKROFON AUS · M: AN');
+}
+async function startMic() {
   try {
     await mic.start();
     if (sttState.state === 'loading') showSttStatus(sttState);
-    else setLabel('BEREIT · SPRICH EINFACH', true);
+    else setLabel(wakeOn() ? idleLabel() : 'BEREIT · SPRICH EINFACH', true);
   } catch (err) {
     console.error(err);
     setLabel('KEIN MIKROFON GEFUNDEN');
@@ -325,6 +386,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); openInput(); return; }
   if (e.key === 'Escape' && api.stopSpeaking) { api.stopSpeaking(); return; }
   if (e.key === 'd' || e.key === 'D') nextTheme();
+  if (e.key === 'm' || e.key === 'M') { mic.active ? stopMic() : startMic(); return; }
   if (e.code === 'Space') {
     // Leertaste ist immer das Mikrofon, auch wenn gerade ein Knopf den Fokus hat
     e.preventDefault();
@@ -353,6 +415,8 @@ async function every(fn, seconds) {
   every(loadNews, rs.news || 600);
   every(loadCalendar, rs.calendar || 600);
   every(loadSystem, rs.system || 3);
+  // Mit Aktivierungswort hört Jarvis von Anfang an zu
+  if (wakeOn() && api.transcribe) startMic();
   // Jede 8 Sekunden die nächste Schlagzeile hervorheben
   setInterval(() => {
     if (newsItems.length) { newsHot = (newsHot + 1) % Math.min(4, newsItems.length); renderNews(); }
