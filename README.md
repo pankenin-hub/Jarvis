@@ -64,6 +64,14 @@ Alternativ liest Jarvis auch die Umgebungsvariable `ANTHROPIC_API_KEY`.
 Jarvis kann: Fragen beantworten, im Web suchen, Wetter/Bitcoin/Nachrichten/Termine abfragen,
 YouTube-Erklärvideos und Webseiten öffnen, das Design wechseln. Programme starten folgt später.
 
+## Stimme (Piper)
+
+Für eine natürliche Offline-Stimme einmalig `bash scripts/install-piper.sh` ausführen (lädt Piper und drei
+deutsche Stimmen, ca. 200 MB). Ist zusätzlich `sox` installiert, klingt Jarvis etwas tiefer und mit leichtem Hall.
+Einstellungen in `config.json` unter `voice`: `piperVoice` (`de_DE-thorsten-high`, `de_DE-thorsten_emotional-medium`,
+`de_DE-karlsson-low`), `lengthScale` (größer = langsamer), `pitch` (in Cent, negativ = tiefer), `effects` (an/aus).
+Ohne Piper spricht Jarvis mit espeak-ng.
+
 ## Spracherkennung
 
 Beim ersten Start lädt Jarvis einmalig das Whisper-Modell (einige hundert MB) nach `~/.config/jarvis/models`.

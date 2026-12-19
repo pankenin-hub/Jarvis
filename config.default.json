@@ -51,9 +51,13 @@
   },
   "voice": {
     "enabled": true,
+    "engine": "piper",
+    "piperVoice": "de_DE-thorsten-high",
+    "lengthScale": 1.0,
+    "effects": true,
+    "pitch": -150,
     "command": "espeak-ng",
     "voice": "de+m3",
-    "speed": 165,
-    "pitch": 35
+    "speed": 165
   }
 }
