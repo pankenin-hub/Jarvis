@@ -27,6 +27,10 @@ const HAS_SOX = has('sox');
 const HAS_FFPLAY = has('ffplay');
 const PLAYERS = ['pw-play', 'paplay', 'aplay'].filter(has);
 const FFPLAY_ARGS = ['-nodisp', '-autoexit', '-loglevel', 'error'];
+// Die Soundkarte schläft zwischen Ausgaben ein und verschluckt beim Aufwachen den Anfang.
+// Deshalb bekommt der erste Satz einer Antwort ein kurzes Stück Stille vorweg.
+const LEAD_MS = 350;
+const leadArgs = (ms) => (ms > 0 ? ['-af', `adelay=${ms}:all=1`] : []);
 
 function clean(text) {
   return text
@@ -55,8 +59,8 @@ function run(cmd, args, input) {
 
 // Abspielen; klappt ein Player nicht (z. B. weil gerade das Audiogerät gewechselt wurde),
 // den nächsten versuchen.
-async function play(file) {
-  if (file.endsWith('.mp3')) return run('ffplay', [...FFPLAY_ARGS, file]);
+async function play(file, lead = 0) {
+  if (file.endsWith('.mp3')) return run('ffplay', [...FFPLAY_ARGS, ...leadArgs(lead), file]);
   let last;
   for (const player of PLAYERS) {
     const t0 = Date.now();
@@ -106,10 +110,10 @@ async function synthesizeEdge(v, py, text, base) {
 }
 
 // Direkt abspielen, während die Stimme noch aus dem Internet kommt (schnellster erster Ton)
-function streamEdge(v, bin, text) {
+function streamEdge(v, bin, text, lead = 0) {
   return new Promise((resolve, reject) => {
     const src = spawn(bin, edgeArgs(v, text), { stdio: ['ignore', 'pipe', 'pipe'] });
-    const out = spawn('ffplay', [...FFPLAY_ARGS, '-fflags', 'nobuffer', '-probesize', '4096', '-i', 'pipe:0'], { stdio: ['pipe', 'ignore', 'pipe'] });
+    const out = spawn('ffplay', [...FFPLAY_ARGS, '-fflags', 'nobuffer', '-probesize', '4096', '-i', 'pipe:0', ...leadArgs(lead)], { stdio: ['pipe', 'ignore', 'pipe'] });
     current.add(src);
     current.add(out);
     let err = '';
@@ -224,6 +228,8 @@ function createSpeaker(config, { onStart = () => {} } = {}) {
   let playing = Promise.resolve();
 
   let pending = 0;
+  let leadDone = false;
+  const first = () => (leadDone ? 0 : ((leadDone = true), v.leadMs ?? LEAD_MS));
   function enqueue(sentence) {
     if (!enabled || gen !== generation) return;
     // Läuft gerade nichts, wird die Online-Stimme direkt gestreamt; sonst im Voraus geladen
@@ -236,7 +242,7 @@ function createSpeaker(config, { onStart = () => {} } = {}) {
           onStart();
         }
         try {
-          await streamEdge(v, edge, sentence);
+          await streamEdge(v, edge, sentence, first());
         } catch (err) {
           if (err.message === 'abgebrochen') return;
           if (err.played) return console.error('[Jarvis] Online-Stimme:', err.message);
@@ -264,7 +270,7 @@ function createSpeaker(config, { onStart = () => {} } = {}) {
       try {
         if (file instanceof Error) throw file;
         if (file) {
-          await play(file);
+          await play(file, first());
           fs.unlink(file, () => {});
           return;
         }
