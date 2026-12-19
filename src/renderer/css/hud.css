@@ -37,7 +37,7 @@ body[data-theme='holo'] .bg::after {
 .top { position: fixed; left: 40px; right: 40px; top: 24px; display: flex; justify-content: space-between; align-items: center; z-index: 2; }
 .brand { font-family: var(--hfont); font-size: 18px; letter-spacing: 8px; color: var(--accent); }
 .status { display: flex; align-items: center; gap: 10px; font-size: 13px; letter-spacing: 2px; color: var(--muted); }
-.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--up); animation: blink 2s ease-in-out infinite; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--up); box-shadow: 0 0 6px var(--up); }
 .dot.warn { background: var(--down); }
 .theme-btn {
   font: inherit; font-size: 13px; letter-spacing: 1px; color: var(--muted); background: var(--panel);
@@ -208,8 +208,10 @@ body[data-theme='holo'] { --glass-tint: rgba(255, 179, 71, 0.10); --glass-hi: rg
   position: relative;
   background:
     linear-gradient(145deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.03) 38%, rgba(255, 255, 255, 0.015) 62%, var(--glass-tint) 100%),
-    rgba(8, 6, 20, 0.35);
-  backdrop-filter: var(--panel-extra) saturate(150%);
+    rgba(8, 6, 20, 0.62);
+  /* Keine Milchglas-Unschärfe mehr: kostete hinter der bewegten Kugel die halbe Grafikleistung.
+     Der dunklere, halbtransparente Hintergrund wirkt fast gleich. */
+  backdrop-filter: none;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-top-color: var(--glass-hi);
   box-shadow:
@@ -219,7 +221,8 @@ body[data-theme='holo'] { --glass-tint: rgba(255, 179, 71, 0.10); --glass-hi: rg
     0 0 34px -10px color-mix(in srgb, var(--led) 55%, transparent);        /* indirektes Leuchten */
   transform-style: preserve-3d;
   transform: rotateY(var(--tilt, 0deg));
-  animation: panelIn 0.6s ease-out both, glassFloat 8s ease-in-out 0.6s infinite;
+  /* Neigung bleibt, das dauernde Schweben ist aus (Grafikkarte kann herunterregeln) */
+  animation: panelIn 0.6s ease-out both;
 }
 body[data-theme='holo'] .panel { border-left: var(--edge); }
 /* LED-Leiste unter der Scheibe, deren Licht auf die Kante fällt */

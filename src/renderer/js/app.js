@@ -449,7 +449,11 @@ input.addEventListener('keydown', (e) => {
   }
 });
 
-function idleWave() {
+let lastWave = 0;
+function idleWave(now = 0) {
+  // Ruhe-Welle nur 20-mal pro Sekunde bewegen (spart Grafikleistung)
+  if (now - lastWave < 48) return requestAnimationFrame(idleWave);
+  lastWave = now;
   if (!mic.active || (wakeOn() && !document.body.classList.contains('recording'))) {
     idlePhase += 0.05;
     bars.forEach((b, i) => {
