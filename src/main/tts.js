@@ -29,7 +29,7 @@ const PLAYERS = ['pw-play', 'paplay', 'aplay'].filter(has);
 const FFPLAY_ARGS = ['-nodisp', '-autoexit', '-loglevel', 'error'];
 // Die Soundkarte schläft zwischen Ausgaben ein und verschluckt beim Aufwachen den Anfang.
 // Deshalb bekommt der erste Satz einer Antwort ein kurzes Stück Stille vorweg.
-const LEAD_MS = 350;
+const LEAD_MS = 150;
 const leadArgs = (ms) => (ms > 0 ? ['-af', `adelay=${ms}:all=1`] : []);
 
 function clean(text) {
@@ -113,7 +113,7 @@ async function synthesizeEdge(v, py, text, base) {
 function streamEdge(v, bin, text, lead = 0) {
   return new Promise((resolve, reject) => {
     const src = spawn(bin, edgeArgs(v, text), { stdio: ['ignore', 'pipe', 'pipe'] });
-    const out = spawn('ffplay', [...FFPLAY_ARGS, '-fflags', 'nobuffer', '-probesize', '4096', '-i', 'pipe:0', ...leadArgs(lead)], { stdio: ['pipe', 'ignore', 'pipe'] });
+    const out = spawn('ffplay', [...FFPLAY_ARGS, '-f', 'mp3', '-probesize', '32', '-i', 'pipe:0', ...leadArgs(lead)], { stdio: ['pipe', 'ignore', 'pipe'] });
     current.add(src);
     current.add(out);
     let err = '';
