@@ -51,6 +51,9 @@ async function transcribe(config, audio) {
     language: (config.stt && config.stt.language) || 'german',
     task: 'transcribe',
     chunk_length_s: 30,
+    // Gegen „Halluzinationen“ bei Musik/Geräuschen: kurze Ausgabe, keine Endlos-Wiederholungen
+    max_new_tokens: 160,
+    no_repeat_ngram_size: 4,
   });
   return fixNames((out.text || '').trim());
 }

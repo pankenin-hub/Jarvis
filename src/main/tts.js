@@ -60,7 +60,16 @@ function run(cmd, args, input) {
 // Abspielen; klappt ein Player nicht (z. B. weil gerade das Audiogerät gewechselt wurde),
 // den nächsten versuchen.
 async function play(file, lead = 0) {
-  if (file.endsWith('.mp3')) return run('ffplay', [...FFPLAY_ARGS, ...leadArgs(lead), file]);
+  if (file.endsWith('.mp3')) {
+    const t0 = Date.now();
+    try {
+      return await run('ffplay', [...FFPLAY_ARGS, ...leadArgs(lead), file]);
+    } catch (err) {
+      // Lief schon hörbar Ton, den Satz nicht noch einmal mit anderer Stimme sprechen
+      if (Date.now() - t0 > 400) err.played = true;
+      throw err;
+    }
+  }
   let last;
   for (const player of PLAYERS) {
     const t0 = Date.now();
@@ -276,6 +285,7 @@ function createSpeaker(config, { onStart = () => {} } = {}) {
         }
       } catch (err) {
         if (err.message === 'abgebrochen') return;
+        if (err.played) return console.error('[Jarvis] Wiedergabe endete mit Fehler (Satz war schon zu hören):', err.message);
         console.error('[Jarvis] Piper-Sprachausgabe:', err.message, '– nehme espeak-ng');
       }
       try {

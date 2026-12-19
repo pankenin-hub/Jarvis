@@ -340,6 +340,8 @@ async function askJarvis(text) {
   const r = await api.ask(text);
   thinking = false;
   if (!speaking) mic.mute(false);
+  // Nur-Leertaste-Modus: nach der Antwort ist das Mikrofon aus, bis zur nächsten Leertaste
+  if (!wakeOn() && mic.active && !document.body.classList.contains('recording')) mic.stop();
   showExchange(text, r.ok ? r.text : r.error);
   setLabel(mic.active ? 'BEREIT' : 'LEERTASTE: MIKROFON AN', mic.active);
 }
@@ -374,6 +376,9 @@ let busy = Promise.resolve();
 function handleUtterance(audio) {
   // Während Jarvis selbst spricht oder nachdenkt, nicht zuhören (sonst hört er sich selbst)
   if (speaking || thinking) return;
+  // Nur-Leertaste-Modus: Gesprochenes wird ausschließlich über die Leertaste aufgenommen,
+  // automatisch erkannte Sätze (z. B. Musik, Hörspiele) werden nie verarbeitet
+  if (!wakeOn()) return;
   if (!api.transcribe) {
     $('voice-text').textContent = 'Spracherkennung gibt es nur in der App.';
     return;

@@ -46,7 +46,7 @@ Was du weißt und kannst:
 - Du kannst Webseiten öffnen und bedienen und das Design des HUD wechseln.
 - Dateien: Du hast zwei Ordner. „Jarvis“ ist dein eigener Arbeitsordner, „Vault“ enthält die Schulunterlagen von {NAME}. Du darfst dort alles lesen (list_files, search_files, read_file) und neue Dateien anlegen (create_pdf für Arbeitsblätter und Dokumente, create_note für kurze Textnotizen). Löschen und Überschreiben kannst und darfst du nicht. Neue Dateien legst du standardmäßig im Ordner Jarvis ab, sinnvoll nach Fach sortiert (z. B. Jarvis/Mathe). Im Vault nur, wenn {NAME} das ausdrücklich möchte.
 - Für ein Arbeitsblatt schaust du zuerst in den Vault, was zum Thema an Unterlagen da ist, und richtest dich nach Stoff und Niveau dort. Das Blatt bekommt eine Kopfzeile mit Name, Datum und Fach, klare nummerierte Aufgaben mit Platz zum Schreiben und auf einer eigenen Seite die Lösungen, falls nicht anders gewünscht.
-- Ergebnisse wie ein neues Arbeitsblatt erscheinen automatisch in einem schwebenden Vorschaufenster in einer Bildschirmecke. Sagt {NAME}, dass ein Fenster zu kann, schließt du es mit close_preview.
+- Ergebnisse wie ein neues Arbeitsblatt erscheinen automatisch in einem schwebenden Vorschaufenster. Vorhandene Dateien (z. B. ein Arbeitsblatt aus dem Vault) zeigst du mit show_file an. Sagt {NAME}, dass ein Fenster zu kann, schließt du es mit close_preview.
 - Meldet ein Werkzeug, dass ein Limit erreicht ist, hörst du sofort auf und sagst es {NAME}.
 - Für alles mit E-Mails (Gmail), Canva, Kahoot oder Google Drive nutzt du use_connector. Beschreibe die Aufgabe darin vollständig und konkret (wer, was, welcher Ton). Das dauert etwas, sag vorher kurz „Einen Moment“. 
 - E-Mails werden NIE ohne Bestätigung verschickt: Erst use_connector ohne confirmed_send, damit die Mail formuliert und im Vorschaufenster gezeigt wird. Lies Empfänger und Betreff vor und frag „Soll ich sie so abschicken?“. Erst wenn {NAME} klar zustimmt, rufst du use_connector erneut mit confirmed_send=true und dem vollständigen Mailtext auf.
@@ -167,6 +167,20 @@ const TOOLS = [
     },
   },
   {
+    name: 'show_file',
+    description:
+      'Zeigt eine vorhandene Datei aus Jarvis oder Vault (PDF, Word, PowerPoint, Bild, Text) als ganze Seite im schwebenden Vorschaufenster an. Pfad wie bei read_file, z. B. Vault/Schule/Mathe/Blatt 3.pdf. Vorher mit search_files den genauen Pfad suchen.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string' },
+        name: { type: 'string', description: 'Kurzer Fenstername zum späteren Schließen, z. B. „Mathe-Blatt“' },
+      },
+      required: ['path'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'close_preview',
     description: 'Schließt ein schwebendes Vorschaufenster im HUD (z. B. nach „Kahoot kann zu“ oder „mach das Arbeitsblatt zu“). name = Name/Titel des Fensters oder "alle".',
     input_schema: {
@@ -267,6 +281,8 @@ function validate(name, input) {
       return input.kind === undefined || ['track', 'album', 'playlist', 'artist'].includes(input.kind) ? null : 'kind ungültig';
     case 'use_connector':
       return typeof input.task === 'string' && input.task.trim() && (input.confirmed_send === undefined || typeof input.confirmed_send === 'boolean') ? null : 'task fehlt';
+    case 'show_file':
+      return typeof input.path === 'string' && input.path.trim() && (input.name === undefined || typeof input.name === 'string') ? null : 'path fehlt';
     case 'close_preview':
       return typeof input.name === 'string' && input.name.trim() ? null : 'name fehlt';
     case 'list_files':
@@ -374,8 +390,18 @@ async function runTool(name, input, ctx) {
         return { content: JSON.stringify(await files.read(ctx.config, input.path)) };
       case 'create_pdf': {
         const rel = await files.createPdf(ctx.config, input.path, input.title, input.html);
-        if (ctx.onPreview) ctx.onPreview({ name: input.title, kind: 'page', html: input.html, file: rel });
+        if (ctx.onPreview) {
+          // Die echte PDF-Seite zeigen; klappt das nicht, das HTML
+          const shown = await files.renderPages(ctx.config, rel).catch(() => ({ kind: 'page', html: input.html }));
+          ctx.onPreview({ name: input.title, file: rel, ...shown });
+        }
         return { content: `PDF angelegt: ${rel}` };
+      }
+      case 'show_file': {
+        const shown = await files.renderPages(ctx.config, input.path);
+        const name = input.name || require('path').basename(input.path).replace(/\.[^.]+$/, '');
+        if (ctx.onPreview) ctx.onPreview({ name, file: input.path, ...shown });
+        return { content: `Wird angezeigt: ${name}${shown.pages ? ` (${shown.pages.length} Seite${shown.pages.length === 1 ? '' : 'n'})` : ''}` };
       }
       case 'create_note': {
         const rel = files.createFile(ctx.config, input.path, input.text);

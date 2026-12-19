@@ -178,6 +178,10 @@ footer.keys {
   50% { transform: perspective(1200px) rotateY(calc(var(--ry) * 0.8)) rotateX(1deg) translateY(-8px); }
 }
 .preview.out { opacity: 0; animation: none; }
+/* Ganze A4-Seite: hoch, Seitenverhältnis 1 : 1,414 plus Kopfzeile */
+.preview.a4 { height: 84vh; width: calc((84vh - 34px) / 1.414); max-width: 44vw; }
+.preview.a4.top-right { top: 8vh; right: 4vw; }
+.preview.a4.top-left { top: 8vh; left: 4vw; }
 @media (prefers-reduced-motion: reduce) { .preview.in { animation: none; transform: perspective(1200px) rotateY(var(--ry)); } }
 
 /* ---------- Spotify-Widget ---------- */

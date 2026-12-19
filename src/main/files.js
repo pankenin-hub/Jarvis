@@ -225,8 +225,48 @@ async function createPdf(config, relPath, title, bodyHtml) {
   return createFile(config, p, pdf);
 }
 
+// ---------- Seiten als Bilder für das Vorschaufenster ----------
+// PDF: pdftoppm; Word/PowerPoint/OpenDocument: erst mit LibreOffice in PDF umwandeln; Bilder direkt.
+const MAX_PAGES = 6;
+async function pdfToImages(pdf, maxPages) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-seiten-'));
+  try {
+    await exec('pdftoppm', ['-png', '-r', '110', '-f', '1', '-l', String(maxPages), pdf, path.join(dir, 's')]);
+    return fs.readdirSync(dir).filter((f) => f.endsWith('.png')).sort()
+      .map((f) => 'data:image/png;base64,' + fs.readFileSync(path.join(dir, f)).toString('base64'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+async function renderPages(config, relPath, maxPages = MAX_PAGES) {
+  const { abs } = resolve(config, relPath);
+  if (!fs.existsSync(abs) || fs.statSync(abs).isDirectory()) throw new Error('Datei nicht gefunden');
+  const ext = path.extname(abs).toLowerCase();
+  if (ext === '.pdf') return { kind: 'images', pages: await pdfToImages(abs, maxPages) };
+  if (['.png', '.jpg', '.jpeg', '.gif', '.webp'].includes(ext)) {
+    const mime = ext === '.jpg' ? 'jpeg' : ext.slice(1);
+    return { kind: 'images', pages: [`data:image/${mime};base64,` + fs.readFileSync(abs).toString('base64')] };
+  }
+  if (['.docx', '.doc', '.pptx', '.ppt', '.odt', '.odp', '.rtf', '.xlsx', '.ods'].includes(ext)) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-umwandeln-'));
+    try {
+      // Eigenes LibreOffice-Profil, damit ein geöffnetes LibreOffice von Eric nicht stört
+      await exec('libreoffice', [`-env:UserInstallation=file://${dir}/profil`, '--headless', '--convert-to', 'pdf', '--outdir', dir, abs]);
+      const pdf = fs.readdirSync(dir).find((f) => f.endsWith('.pdf'));
+      if (!pdf) throw new Error('Umwandlung in PDF fehlgeschlagen');
+      return { kind: 'images', pages: await pdfToImages(path.join(dir, pdf), maxPages) };
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  if (['.md', '.txt'].includes(ext)) {
+    return { kind: 'page', html: `<pre style="white-space:pre-wrap;font:inherit">${escapeHtml(fs.readFileSync(abs, 'utf8').slice(0, 20000))}</pre>` };
+  }
+  throw new Error('Dieses Dateiformat kann ich nicht anzeigen');
+}
+
 function absPath(config, rel) {
   return resolve(config, rel).abs;
 }
 
-module.exports = { list, read, search, createFile, createPdf, absPath, roots, LIMITS };
+module.exports = { list, read, search, createFile, createPdf, renderPages, absPath, roots, LIMITS };

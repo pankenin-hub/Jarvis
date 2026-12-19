@@ -2,6 +2,8 @@
 // Jarvis wählt selbst eine freie Ecke. Nur zum Ansehen: Klicks gehen nicht hinein.
 // Geschlossen wird per Sprache („Das Arbeitsblatt kann zu“).
 const CORNERS = ['bottom-right', 'bottom-left', 'top-right', 'top-left'];
+// Ganze Seiten (Arbeitsblätter) sind hoch: rechts zuerst, dann links
+const PAGE_CORNERS = ['top-right', 'top-left'];
 const open = new Map(); // id → { el, corner }
 
 const PAGE_CSS = `
@@ -14,16 +16,24 @@ const PAGE_CSS = `
   [style*="page-break-before"] { border-top: 2px dashed #bbb; margin-top: 10mm; padding-top: 10mm; }
 `;
 
-function freeCorner() {
+function freeCorner(list = CORNERS) {
   const used = new Set([...open.values()].map((p) => p.corner));
-  return CORNERS.find((c) => !used.has(c)) || CORNERS[open.size % CORNERS.length];
+  return list.find((c) => !used.has(c)) || list[open.size % list.length];
 }
 
-export function showPreview({ id, name, kind, html, file }) {
-  if (open.size >= 4) closePreview([...open.keys()][0]);
-  const corner = freeCorner();
+// Seiten als Bilder: jede Seite füllt die Breite, die erste ist ganz sichtbar
+const IMG_CSS = `
+  html, body { margin: 0; background: #3a3a44; }
+  img { display: block; width: 100%; height: auto; background: #fff; }
+  img + img { margin-top: 10px; }
+`;
+
+export function showPreview({ id, name, kind, html, pages, file }) {
+  const isPage = kind === 'images' || kind === 'page';
+  if (open.size >= (isPage ? 2 : 4)) closePreview([...open.keys()][0]);
+  const corner = freeCorner(isPage ? PAGE_CORNERS : CORNERS);
   const el = document.createElement('section');
-  el.className = `preview ${corner}`;
+  el.className = `preview ${corner}${isPage ? ' a4' : ''}`;
   el.setAttribute('aria-label', `Vorschau: ${name}`);
   const head = document.createElement('header');
   head.innerHTML = `<span class="dot"></span><span class="name"></span><span class="file"></span>`;
@@ -32,9 +42,18 @@ export function showPreview({ id, name, kind, html, file }) {
   const frame = document.createElement('iframe');
   frame.setAttribute('sandbox', ''); // keine Skripte, keine Navigation
   frame.setAttribute('tabindex', '-1');
-  frame.srcdoc = kind === 'page' ? `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>${PAGE_CSS}</style></head><body>${html}</body></html>` : html;
   el.append(head, frame);
   document.body.append(el);
+  if (kind === 'images') {
+    const imgs = (pages || []).filter((src) => /^data:image\//.test(src)).map((src) => `<img alt="" src="${src}">`).join('');
+    frame.srcdoc = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>${IMG_CSS}</style></head><body>${imgs}</body></html>`;
+  } else if (kind === 'page') {
+    // HTML-Blatt auf A4-Breite (794 px) setzen und auf die Fensterbreite verkleinern → ganze Seite sichtbar
+    const zoom = (frame.clientWidth || 400) / 794;
+    frame.srcdoc = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>${PAGE_CSS} html { zoom: ${zoom.toFixed(3)}; } body { width: 794px; box-sizing: border-box; min-height: 1123px; }</style></head><body>${html}</body></html>`;
+  } else {
+    frame.srcdoc = html;
+  }
   requestAnimationFrame(() => el.classList.add('in'));
   open.set(id, { el, corner, frame });
 }
