@@ -20,6 +20,8 @@ app.commandLine.appendSwitch('enable-zero-copy');
 app.commandLine.appendSwitch('force_high_performance_gpu');
 // Touchscreen: Wischen/Tippen im HUD (läuft über XWayland, daher ausdrücklich einschalten)
 app.commandLine.appendSwitch('touch-events', 'enabled');
+// Videos im eingebauten Browser ohne Hardware-Dekodierung: schont den Grafikkontext der Kugel
+app.commandLine.appendSwitch('disable-accelerated-video-decode');
 
 const windowed = process.argv.includes('--windowed');
 

@@ -10,7 +10,44 @@ import { createGlobeOrb } from './orbs/globe.js';
 
 const ORBS = { plasma: createPlasmaOrb, holo: createGlobeOrb };
 
+// Stürzt der Grafikteil ab (z. B. „Context lost“ beim Videoabspielen im Browser), wird die
+// Kugel auf einer frischen Zeichenfläche neu aufgebaut. Der Rest von Jarvis läuft einfach weiter.
 export function createScene(canvas) {
+  let state = { theme: 'plasma', listening: false, level: 0 };
+  let inner = null;
+  let rebuildTimer = null;
+  const rebuild = () => {
+    clearTimeout(rebuildTimer);
+    rebuildTimer = null;
+    inner.stop();
+    const fresh = canvas.cloneNode(false);
+    canvas.replaceWith(fresh);
+    canvas = fresh;
+    start();
+    console.warn('[Jarvis] Grafik neu aufgebaut');
+  };
+  function start() {
+    inner = buildScene(canvas);
+    inner.setTheme(state.theme);
+    inner.setListening(state.listening);
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      console.warn('[Jarvis] Grafik-Kontext verloren, baue neu auf …');
+      if (!rebuildTimer) rebuildTimer = setTimeout(rebuild, 1500);
+    });
+    canvas.addEventListener('webglcontextrestored', () => { if (rebuildTimer) rebuild(); });
+  }
+  start();
+  return {
+    setTheme(name) { state.theme = name; inner.setTheme(name); },
+    setListening(on) { state.listening = on; inner.setListening(on); },
+    setLevel(v) { inner.setLevel(v); },
+    info: () => inner.info(),
+  };
+}
+
+function buildScene(canvas) {
+  let alive = true;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' });
   // Sparsam rechnen, damit der Laptop kühl bleibt: volle Pixelzahl reicht (kein 2×),
   // Leuchteffekt in halber Auflösung, höchstens 30 Bilder pro Sekunde.
@@ -61,19 +98,22 @@ export function createScene(canvas) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
-  new ResizeObserver(resize).observe(canvas);
+  const ro = new ResizeObserver(resize);
+  ro.observe(canvas);
   resize();
 
   let pointerX = 0;
   let pointerY = 0;
-  window.addEventListener('pointermove', (e) => {
+  const onPointer = (e) => {
     pointerX = e.clientX / window.innerWidth - 0.5;
     pointerY = e.clientY / window.innerHeight - 0.5;
-  });
+  };
+  window.addEventListener('pointermove', onPointer);
 
   const FRAME_MS = 1000 / 30;
   let lastFrame = 0;
   function frame(now) {
+    if (!alive) return;
     requestAnimationFrame(frame);
     if (now - lastFrame < FRAME_MS - 2) return; // Bild auslassen
     lastFrame = now;
@@ -102,6 +142,12 @@ export function createScene(canvas) {
       target = Math.max(0, Math.min(1, v));
     },
     info: () => renderer.getContext().getParameter(renderer.getContext().VERSION),
+    stop() {
+      alive = false;
+      ro.disconnect();
+      window.removeEventListener('pointermove', onPointer);
+      try { orb && orb.dispose(); composer.dispose(); renderer.dispose(); } catch {}
+    },
   };
 }
 
