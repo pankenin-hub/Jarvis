@@ -6,7 +6,35 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { execFile } = require('child_process');
 const { app, BrowserWindow } = require('electron');
+
+function exec(cmd, args) {
+  return new Promise((resolve, reject) =>
+    execFile(cmd, args, { maxBuffer: 20 * 1024 * 1024, timeout: 20000 }, (err, out) => (err ? reject(err) : resolve(out)))
+  );
+}
+
+// Text aus PDF, Word und PowerPoint holen (pdftotext bzw. unzip müssen installiert sein)
+async function extractText(abs) {
+  const ext = path.extname(abs).toLowerCase();
+  const xmlText = (xml) =>
+    xml
+      .replace(/<\/(w:p|a:p)>/g, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+      .replace(/\n{3,}/g, '\n\n');
+  if (ext === '.pdf') return exec('pdftotext', ['-l', '30', '-layout', abs, '-']);
+  if (ext === '.docx') return xmlText(await exec('unzip', ['-p', abs, 'word/document.xml']));
+  if (ext === '.pptx') {
+    const names = (await exec('unzip', ['-Z1', abs])).split('\n').filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n));
+    names.sort((a, b) => parseInt(a.match(/\d+/)) - parseInt(b.match(/\d+/)));
+    const parts = [];
+    for (const n of names.slice(0, 60)) parts.push(`--- Folie ${n.match(/\d+/)[0]} ---\n` + xmlText(await exec('unzip', ['-p', abs, n])));
+    return parts.join('\n');
+  }
+  return null;
+}
 
 const LIMITS = { filesPerFolder: 10, dirsPerFolder: 10, depth: 3, filesPerDay: 30, readBytes: 200000 };
 
@@ -112,11 +140,19 @@ function list(config, relDir) {
   return { ordner: rel, eintraege: entries };
 }
 
-function read(config, relPath) {
+async function read(config, relPath) {
   const { abs, rel } = resolve(config, relPath);
   const st = fs.statSync(abs);
   if (st.isDirectory()) return list(config, relPath);
-  if (/\.(pdf|png|jpe?g|gif|docx?|xlsx?|pptx?|zip)$/i.test(abs)) return { datei: rel, hinweis: 'Binärdatei, Inhalt kann nicht als Text gelesen werden', groesse: st.size };
+  if (/\.(pdf|docx|pptx)$/i.test(abs)) {
+    try {
+      const text = (await extractText(abs)) || '';
+      return { datei: rel, inhalt: text.slice(0, LIMITS.readBytes), gekuerzt: text.length > LIMITS.readBytes };
+    } catch (err) {
+      return { datei: rel, hinweis: `Text konnte nicht gelesen werden: ${err.message}` };
+    }
+  }
+  if (/\.(png|jpe?g|gif|svg|mp3|mp4|doc|xlsx?|ppt|zip|tmp)$/i.test(abs)) return { datei: rel, hinweis: 'Bild-, Audio-, Video- oder Binärdatei, Inhalt kann nicht als Text gelesen werden', groesse: st.size };
   const buf = fs.readFileSync(abs);
   const text = buf.subarray(0, LIMITS.readBytes).toString('utf8');
   return { datei: rel, inhalt: text, gekuerzt: buf.length > LIMITS.readBytes };

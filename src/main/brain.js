@@ -133,7 +133,7 @@ const TOOLS = [
   },
   {
     name: 'read_file',
-    description: 'Liest eine Textdatei (z. B. Markdown-Notizen) aus Jarvis oder Vault.',
+    description: 'Liest den Text einer Datei aus Jarvis oder Vault: Markdown/Text, PDF, Word (.docx) und PowerPoint (.pptx).',
     input_schema: {
       type: 'object',
       properties: { path: { type: 'string', description: 'z. B. "Vault/Bio/Zelle.md"' } },
@@ -243,7 +243,7 @@ async function runTool(name, input, ctx) {
       case 'search_files':
         return { content: JSON.stringify(files.search(ctx.config, input.query)) };
       case 'read_file':
-        return { content: JSON.stringify(files.read(ctx.config, input.path)) };
+        return { content: JSON.stringify(await files.read(ctx.config, input.path)) };
       case 'create_pdf': {
         const rel = await files.createPdf(ctx.config, input.path, input.title, input.html);
         if (ctx.onPreview) ctx.onPreview({ name: input.title, kind: 'page', html: input.html, file: rel });
