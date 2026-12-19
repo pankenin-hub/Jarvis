@@ -148,5 +148,6 @@ app.whenReady().then(() => {
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
   tts.stop();
+  require('./agent').stopAll();
 });
 app.on('window-all-closed', () => app.quit());

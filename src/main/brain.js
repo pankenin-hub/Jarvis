@@ -5,8 +5,13 @@ const Anthropic = require('@anthropic-ai/sdk');
 const { shell } = require('electron');
 const sources = require('./sources');
 const files = require('./files');
+const agent = require('./agent');
 
-const MODEL_DEFAULT = 'claude-opus-5-5';
+// Alltag läuft über ein günstiges Modell (Erics Entscheidung: Guthaben schonen).
+// Aufgaben mit Gmail, Canva, Kahoot, Drive laufen über Claude Code mit Erics claude.ai-Anmeldung (agent.js).
+const MODEL_DEFAULT = 'claude-haiku-5-5';
+// Nur diese Modelle kennen die serverseitige Ersatzmodell-Funktion
+const FALLBACK_MODELS = ['claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5', 'claude-fable-5-1', 'claude-fable-5-2'];
 const IDLE_RESET_MS = 10 * 60 * 1000; // nach 10 Minuten Pause beginnt ein neues Gespräch
 const MAX_MESSAGES = 40; // sehr lange Gespräche ebenfalls neu beginnen
 const MAX_TOOL_ROUNDS = 10;
@@ -28,6 +33,8 @@ Was du weißt und kannst:
 - Für ein Arbeitsblatt schaust du zuerst in den Vault, was zum Thema an Unterlagen da ist, und richtest dich nach Stoff und Niveau dort. Das Blatt bekommt eine Kopfzeile mit Name, Datum und Fach, klare nummerierte Aufgaben mit Platz zum Schreiben und auf einer eigenen Seite die Lösungen, falls nicht anders gewünscht.
 - Ergebnisse wie ein neues Arbeitsblatt erscheinen automatisch in einem schwebenden Vorschaufenster in einer Bildschirmecke. Sagt {NAME}, dass ein Fenster zu kann, schließt du es mit close_preview.
 - Meldet ein Werkzeug, dass ein Limit erreicht ist, hörst du sofort auf und sagst es {NAME}.
+- Für alles mit E-Mails (Gmail), Canva, Kahoot oder Google Drive nutzt du use_connector. Beschreibe die Aufgabe darin vollständig und konkret (wer, was, welcher Ton). Das dauert etwas, sag vorher kurz „Einen Moment“. 
+- E-Mails werden NIE ohne Bestätigung verschickt: Erst use_connector ohne confirmed_send, damit die Mail formuliert und im Vorschaufenster gezeigt wird. Lies Empfänger und Betreff vor und frag „Soll ich sie so abschicken?“. Erst wenn {NAME} klar zustimmt, rufst du use_connector erneut mit confirmed_send=true und dem vollständigen Mailtext auf.
 - Programme starten kannst du noch nicht; sag das ehrlich, wenn danach gefragt wird.`;
 
 // ---------- Werkzeuge ----------
@@ -77,6 +84,20 @@ const TOOLS = [
       type: 'object',
       properties: { theme: { type: 'string', enum: ['plasma', 'holo'] } },
       required: ['theme'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'use_connector',
+    description:
+      'Erledigt eine Aufgabe mit Erics verbundenen Diensten (Gmail lesen/schreiben/senden, Canva-Designs und Präsentationen, Kahoot-Quiz, Google-Drive-Dateien). Ergebnis kommt als kurze Zusammenfassung zurück und erscheint im Vorschaufenster. Dauert oft 10–60 Sekunden.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        task: { type: 'string', description: 'Vollständige Aufgabe auf Deutsch, z. B. „Zeige die 5 neuesten ungelesenen Mails im Posteingang mit Absender und Betreff“' },
+        confirmed_send: { type: 'boolean', description: 'Nur true, wenn Eric das Senden einer bereits gezeigten Mail ausdrücklich bestätigt hat' },
+      },
+      required: ['task'],
       additionalProperties: false,
     },
   },
@@ -164,6 +185,8 @@ function validate(name, input) {
       return typeof input.url === 'string' && /^https?:\/\//i.test(input.url) ? null : 'url muss mit http(s):// beginnen';
     case 'set_theme':
       return ['plasma', 'holo'].includes(input.theme) ? null : 'theme ungültig';
+    case 'use_connector':
+      return typeof input.task === 'string' && input.task.trim() && (input.confirmed_send === undefined || typeof input.confirmed_send === 'boolean') ? null : 'task fehlt';
     case 'close_preview':
       return typeof input.name === 'string' && input.name.trim() ? null : 'name fehlt';
     case 'list_files':
@@ -201,6 +224,12 @@ async function runTool(name, input, ctx) {
     case 'set_theme':
       ctx.onTheme(input.theme);
       return { content: `Design ist jetzt ${input.theme}.` };
+  }
+  if (name === 'use_connector') {
+    const r = await agent.runTask(ctx.config, input.task, { confirmedSend: input.confirmed_send === true });
+    if (!r.ok) return { content: `Fehler: ${r.error}`, is_error: true };
+    if (r.preview && ctx.onPreview) ctx.onPreview({ name: r.preview.name || 'Ergebnis', kind: 'page', html: r.preview.html });
+    return { content: r.text + (r.preview ? ' (Ergebnis wird im Vorschaufenster angezeigt.)' : '') };
   }
   if (name === 'close_preview') {
     const closed = ctx.closePreview ? ctx.closePreview(input.name) : [];
@@ -270,8 +299,7 @@ function createBrain(config, hooks) {
         tools: [...TOOLS, ...serverTools],
         messages,
         // Lehnt das Modell eine Anfrage aus Sicherheitsgründen ab, springt serverseitig ein Ersatzmodell ein
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
+        ...(FALLBACK_MODELS.includes(model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
       });
       stream.on('text', (delta) => hooks.onDelta(delta));
       const msg = await stream.finalMessage();
