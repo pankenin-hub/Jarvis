@@ -75,7 +75,7 @@ function runTask(config, task, { confirmedSend = false, onProgress = () => {} } 
 
   // Umgebung ohne API-Schlüssel, damit die claude.ai-Anmeldung (mit Connectors) greift
   const env = { ...process.env };
-  for (const k of Object.keys(env)) if (/^ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL)$/.test(k)) delete env[k];
+  for (const k of Object.keys(env)) if (/^ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL)$/.test(k) || /^CLAUDE_?CODE/.test(k)) delete env[k];
 
   return new Promise((resolve) => {
     const p = spawn(bin, args, { cwd: workDir, env, stdio: ['ignore', 'pipe', 'pipe'] });
