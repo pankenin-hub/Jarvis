@@ -218,10 +218,12 @@ function beep(freq = 880, ms = 120) {
 }
 function startRecording(prefix = '') {
   recPrefix = prefix;
+  if (!wakeOn()) mic.mute(false, 0);
   mic.record();
   document.body.classList.add('recording');
+  scene.setListening(true);
   setLabel('● ICH HÖRE ZU … LEERTASTE = FERTIG', true);
-  beep(880);
+  if (wakeOn()) beep(880);
   clearTimeout(recTimer);
   recTimer = setTimeout(() => mic.recording && finishRecording(), MAX_RECORD_MS);
 }
@@ -229,6 +231,8 @@ function cancelRecording() {
   clearTimeout(recTimer);
   if (mic.recording) mic.takeRecording();
   document.body.classList.remove('recording');
+  scene.setListening(false);
+  if (!wakeOn()) mic.stop();
   recPrefix = '';
   setLabel(idleLabel(), true);
 }
@@ -236,7 +240,10 @@ function finishRecording() {
   clearTimeout(recTimer);
   const audio = mic.takeRecording();
   document.body.classList.remove('recording');
-  beep(620, 90);
+  scene.setListening(false);
+  // Ohne Aktivierungswort: Mikrofon ganz aus, bis zur nächsten Leertaste
+  if (!wakeOn()) mic.stop();
+  else beep(620, 90);
   const prefix = recPrefix;
   recPrefix = '';
   busy = busy.then(async () => {
@@ -328,7 +335,8 @@ if (api.onDelta) {
   api.onTheme((t) => applyTheme(t));
   api.onSpeaking((on) => {
     speaking = on;
-    mic.mute(on);
+    // Fällt man Jarvis per Leertaste ins Wort, sofort zuhören (keine Nachhall-Pause)
+    mic.mute(on, document.body.classList.contains('recording') ? 0 : 900);
     if (on) setLabel('SPRICHT … (ESC ZUM STOPPEN)', true);
     else setLabel(mic.active ? 'BEREIT' : 'LEERTASTE: MIKROFON AN', mic.active);
   });
@@ -376,8 +384,9 @@ function handleUtterance(audio) {
 function startRecordingKeep(prefix) {
   recPrefix = prefix;
   document.body.classList.add('recording');
+  scene.setListening(true);
   setLabel('● ICH HÖRE ZU … LEERTASTE = FERTIG', true);
-  beep(880);
+  if (wakeOn()) beep(880);
   clearTimeout(recTimer);
   recTimer = setTimeout(() => mic.recording && finishRecording(), MAX_RECORD_MS);
 }
@@ -415,24 +424,12 @@ function idleWave() {
 }
 let userSpeaking = false;
 async function toggleMic() {
-  if (wakeOn()) {
-    // Leertaste: Satz beenden – oder, wenn gerade nicht aufgenommen wird, ohne „Jarvis“ starten
-    if (document.body.classList.contains('recording')) return finishRecording();
-    if (speaking || thinking) return;
-    if (!mic.active) await startMic();
-    if (mic.active) startRecording();
-    return;
-  }
-  // Spricht man gerade, beendet die Leertaste nur den Satz und schickt ihn sofort ab
-  if (mic.active && userSpeaking) {
-    mic.finishNow();
-    return;
-  }
-  if (mic.active) {
-    stopMic();
-    return;
-  }
-  await startMic();
+  // Leertaste: Mikrofon an (Kugel leuchtet orange) – nochmal Leertaste: aus, Jarvis antwortet
+  if (document.body.classList.contains('recording')) return finishRecording();
+  if (thinking) return;
+  if (speaking && api.stopSpeaking) api.stopSpeaking(); // ins Wort fallen ist erlaubt
+  if (!mic.active) await startMic();
+  if (mic.active) startRecording();
 }
 function stopMic() {
   mic.stop();

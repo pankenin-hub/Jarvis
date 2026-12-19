@@ -119,9 +119,16 @@ body.recording .voice-label {
   animation: rec-pulse 1.2s ease-in-out infinite;
 }
 body.recording .wave i {
-  background: #ff5a6e;
-  box-shadow: 0 0 8px rgba(255, 90, 110, 0.7);
+  background: #ff8a1f;
+  box-shadow: 0 0 8px rgba(255, 138, 31, 0.7);
 }
 @keyframes rec-pulse {
   50% { opacity: 0.55; }
+}
+
+/* Keine Schrift im unteren Bereich: Jarvis wird nur per Sprache bedient */
+.voice-label,
+.voice-text,
+footer.keys {
+  display: none !important;
 }

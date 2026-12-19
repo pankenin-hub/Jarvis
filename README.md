@@ -39,9 +39,7 @@ npm run start:window # im Fenster, zum Ausprobieren
 | Taste | Funktion |
 | --- | --- |
 | **D** oder Knopf oben rechts | Design wechseln (wird gemerkt) |
-| **„Jarvis“** | Jarvis lauscht still nur auf sein Aktivierungswort. Danach nimmt er auf (rote, pulsierende Anzeige und ein kurzer Ton) |
-| **Leertaste** | Satz zu Ende – Jarvis verarbeitet und antwortet, danach wartet er wieder auf „Jarvis“. Ohne vorheriges „Jarvis“ startet die Leertaste die Aufnahme direkt |
-| **M** | Mikrofon aus/an |
+| **Leertaste** | Mikrofon an – die Kugel leuchtet orange, Jarvis hört zu. Nochmal Leertaste: Mikrofon aus, Jarvis antwortet (nur per Sprache, ohne Text). Während er spricht, fällst du ihm mit der Leertaste ins Wort |
 | **Enter** | Frage eintippen statt sprechen |
 | **Esc** | Aufnahme abbrechen bzw. Jarvis beim Sprechen unterbrechen |
 | **F11** | Vollbild an/aus |

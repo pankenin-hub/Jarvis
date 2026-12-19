@@ -68,7 +68,7 @@
     "showText": false
   },
   "wake": {
-    "enabled": true,
+    "enabled": false,
     "words": [
       "jarvis"
     ],

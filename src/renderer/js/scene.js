@@ -25,6 +25,16 @@ export function createScene(canvas) {
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
+  // Oranger Schein um die Kugel, solange das Mikrofon zuhört (Leertaste)
+  const listenGlow = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: makeGlow(), color: '#ff7a00', opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })
+  );
+  listenGlow.scale.setScalar(5.2);
+  listenGlow.renderOrder = -1;
+  scene.add(listenGlow);
+  let listen = 0;
+  let listenTarget = 0;
+
   let orb = null;
   let level = 0; // geglättete Lautstärke 0–1
   let target = 0;
@@ -63,6 +73,10 @@ export function createScene(canvas) {
     const t = ((performance.now() - start) / 1000) * speed;
     level += (target - level) * 0.15;
     if (orb) orb.update(t, level);
+    listen += (listenTarget - listen) * 0.12;
+    listenGlow.material.opacity = listen * (0.75 + Math.sin(t * 4) * 0.12 + level * 0.25);
+    listenGlow.scale.setScalar(5.2 + listen * (0.2 + level * 0.6));
+    listenGlow.visible = listen > 0.01;
     // Kamera folgt ganz leicht der Maus, das gibt Tiefe
     camera.position.x += (pointerX * 0.6 - camera.position.x) * 0.03;
     camera.position.y += (-pointerY * 0.4 - camera.position.y) * 0.03;
@@ -74,9 +88,31 @@ export function createScene(canvas) {
 
   return {
     setTheme,
+    setListening(on) {
+      listenTarget = on ? 1 : 0;
+    },
     setLevel(v) {
       target = Math.max(0, Math.min(1, v));
     },
     info: () => renderer.getContext().getParameter(renderer.getContext().VERSION),
   };
+}
+
+function makeGlow() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  // Ring-förmig: innen frei, damit die Kugel sichtbar bleibt, außen weich auslaufend
+  grd.addColorStop(0, 'rgba(255,255,255,0)');
+  grd.addColorStop(0.3, 'rgba(255,255,255,0.05)');
+  grd.addColorStop(0.42, 'rgba(255,255,255,0.9)');
+  grd.addColorStop(0.55, 'rgba(255,255,255,0.35)');
+  grd.addColorStop(0.8, 'rgba(255,255,255,0.08)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
