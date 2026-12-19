@@ -232,7 +232,9 @@ function beep(freq = 880, ms = 120) {
     o.stop(beepCtx.currentTime + ms / 1000 + 0.02);
   } catch {}
 }
+const duck = (on) => api.duck && api.duck(on);
 function startRecording(prefix = '') {
+  duck(true); // Musik sofort leise, bevor irgendetwas anderes passiert
   recPrefix = prefix;
   if (!wakeOn()) mic.mute(false, 0);
   mic.record();
@@ -244,6 +246,7 @@ function startRecording(prefix = '') {
   recTimer = setTimeout(() => mic.recording && finishRecording(), MAX_RECORD_MS);
 }
 function cancelRecording() {
+  duck(false);
   clearTimeout(recTimer);
   if (mic.recording) mic.takeRecording();
   document.body.classList.remove('recording');
@@ -263,6 +266,7 @@ function finishRecording() {
   const prefix = recPrefix;
   recPrefix = '';
   busy = busy.then(async () => {
+   try {
     setLabel('VERARBEITE …', true);
     let text = '';
     if (audio.length > 16000 * 0.3) {
@@ -284,6 +288,10 @@ function finishRecording() {
     }
     await askJarvis(question);
     setLabel(idleLabel(), true);
+   } finally {
+    // Musik bleibt leise bis zur Antwort; danach regelt das Sprechen (bzw. nichts mehr)
+    duck(false);
+   }
   });
 }
 
@@ -402,6 +410,7 @@ function handleUtterance(audio) {
 }
 // Wie startRecording, aber das schon Mitgeschnittene behalten
 function startRecordingKeep(prefix) {
+  duck(true);
   recPrefix = prefix;
   document.body.classList.add('recording');
   scene.setListening(true);

@@ -158,6 +158,8 @@ app.whenReady().then(() => {
     return asking;
   });
   ipcMain.handle('brain:reset', () => brain.reset());
+  // Leertaste: Musik sofort leise (ohne auf eine Antwort zu warten)
+  ipcMain.on('spotify:duck', (_e, on) => spotify.duck('listen', !!on));
   ipcMain.handle('tts:stop', () => tts.stop());
 
   stt.onStatus((s) => !win.isDestroyed() && win.webContents.send('stt:status', s));
@@ -175,5 +177,6 @@ app.on('will-quit', () => {
   tts.stop();
   require('./agent').stopAll();
   require('./firefox').stop();
+  spotify.restoreNow();
 });
 app.on('window-all-closed', () => app.quit());
