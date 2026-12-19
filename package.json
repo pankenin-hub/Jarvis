@@ -18,10 +18,15 @@
     "rss-parser": "^3.13.0",
     "three": "^0.187.0",
     "dbus-next": "^0.10.2",
-    "tsdav": "^2.5.2"
+    "tsdav": "^2.5.2",
+    "d3-geo": "^3.1.2",
+    "i18n-iso-countries": "^7.14.0",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
   },
   "devDependencies": {
-    "electron": "^45.8.2"
+    "electron": "^45.8.2",
+    "mapshaper": "^0.8.23"
   },
   "private": true
 }

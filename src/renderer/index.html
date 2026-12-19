@@ -2,14 +2,17 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-m/K28ME2qVz4QZYGMxr4hgm3rT5RqwY6TZd2W/JRl/w='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: mediastream:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tcEtRe0CJIzMl+fPYx/gc9XJTan/zJT0iPYRaj499n0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: mediastream:">
 <title>J.A.R.V.I.S.</title>
 <link rel="stylesheet" href="css/hud.css">
 <!-- Achtung: Wird die importmap geändert, muss der sha256-Wert oben in der CSP angepasst werden. -->
 <script type="importmap">
 { "imports": {
   "three": "../../node_modules/three/build/three.module.js",
-  "three/addons/": "../../node_modules/three/examples/jsm/"
+  "three/addons/": "../../node_modules/three/examples/jsm/",
+  "d3-geo": "../../node_modules/d3-geo/dist/d3-geo.mjs",
+  "d3-array": "../../node_modules/d3-array/dist/d3-array.mjs",
+  "topojson-client": "../../node_modules/topojson-client/src/index.js"
 } }
 </script>
 </head>

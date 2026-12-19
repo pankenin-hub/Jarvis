@@ -1,6 +1,7 @@
 // Grafiken mitten im HUD (bis zu 4 gleichzeitig). Jarvis liefert die Zahlen (aus verlässlichen
 // Quellen recherchiert), hier werden sie als schlichte SVG-Diagramme gezeichnet: Linie, Fläche,
 // Balken oder Torte. Ohne Daueranimation, damit die Grafikkarte entspannt bleibt.
+import { mountMap } from './maps.js';
 const MAX = 4;
 const COLORS = ['var(--accent)', '#4fc3f7', '#9be36d', '#f78fb3', '#c3b5ff', '#ffd166'];
 const open = new Map(); // id → { el, chart }
@@ -126,6 +127,21 @@ export function showChart({ id, name, chart }, onClosed) {
     <footer class="c-src"></footer>`;
   el.querySelector('.c-title').textContent = chart.title || name;
   el.querySelector('.c-sub').textContent = [chart.subtitle, chart.unit && `in ${chart.unit}`].filter(Boolean).join(' · ');
+  if (chart.kind === 'map') {
+    // Karte statt Diagramm
+    const wrap = document.createElement('div');
+    wrap.className = 'm-wrap';
+    el.querySelector('svg').replaceWith(wrap);
+    el.querySelector('.c-src').textContent = `Quelle: ${chart.source}${chart.note ? ' · ' + chart.note : ''} · Karte: ${chart.map.attribution}`;
+    el.querySelector('.c-close').onclick = () => { closeChart(id); onClosed && onClosed(id); };
+    el.addEventListener('mousedown', (e) => { if (!e.target.closest('canvas')) e.preventDefault(); });
+    box.append(el);
+    const m = mountMap(wrap, el.querySelector('.c-legend'), chart.map);
+    open.set(id, { el, chart, ro: { disconnect: () => m.destroy() } });
+    layout();
+    requestAnimationFrame(() => el.classList.add('in'));
+    return;
+  }
   if (chart.type !== 'pie' && chart.series.length > 1) {
     el.querySelector('.c-legend').innerHTML = chart.series.map((s, i) => `<span><i style="background:${COLORS[i % COLORS.length]}"></i>${esc(s.name)}</span>`).join('');
   }
