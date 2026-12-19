@@ -47,7 +47,7 @@ async function weather(config) {
     `?latitude=${loc.latitude}&longitude=${loc.longitude}` +
     '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day' +
     '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
-    '&timezone=auto&forecast_days=5';
+    '&timezone=auto&forecast_days=6';
   const w = await getJson(url);
   return {
     city: loc.city || config.location.city,

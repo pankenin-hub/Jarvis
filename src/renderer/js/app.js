@@ -62,11 +62,23 @@ async function loadWeather() {
   $('w-icon').innerHTML = info.icon;
   $('w-temp').textContent = `${fmt(w.now.temp)}°`;
   $('w-desc').textContent = `${info.text} · gefühlt ${fmt(w.now.feels)}°`;
-  $('w-days').innerHTML = w.days.slice(1, 4).map((d) => {
+  $('w-days').innerHTML = w.days.slice(1, 6).map((d) => {
     const day = new Date(d.date).toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
-    return `<div>${esc(day)}<b>${fmt(d.max)}°</b></div>`;
+    const di = weatherInfo(d.code, true);
+    return `<div title="${esc(di.text)}">${esc(day)}${di.icon}<b>${fmt(d.max)}°</b><span class="lo">${fmt(d.min)}°</span></div>`;
   }).join('');
+  alignWeather();
 }
+
+// Wetter in dieselbe Ebene wie den Kalender legen: Drehachse = Mitte der linken Spalte
+function alignWeather() {
+  const panel = $('p-weather');
+  const col = panel.closest('.col');
+  if (!col) return;
+  panel.style.transformOrigin = `${col.clientWidth / 2 - panel.offsetLeft}px 50%`;
+}
+window.addEventListener('resize', alignWeather);
+alignWeather();
 
 // ---------- Pinnwand: Dinge, die Jarvis anpinnen soll ----------
 // Je mehr Zettel, desto kleiner die Schrift: es wird so lange verkleinert, bis alles passt.
