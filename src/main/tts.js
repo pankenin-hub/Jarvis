@@ -59,11 +59,17 @@ async function play(file) {
   if (file.endsWith('.mp3')) return run('ffplay', [...FFPLAY_ARGS, file]);
   let last;
   for (const player of PLAYERS) {
+    const t0 = Date.now();
     try {
       return await run(player, [file]);
     } catch (err) {
       if (err.message === 'abgebrochen') throw err;
       last = err;
+      // Lief schon Ton, nicht mit dem nächsten Player wiederholen (sonst hört man den Satz doppelt)
+      if (Date.now() - t0 > 300) {
+        console.error('[Jarvis] Abspielen mit', player, 'endete mit Fehler:', err.message || '(kein Grund)');
+        return;
+      }
       console.error('[Jarvis] Abspielen mit', player, 'fehlgeschlagen:', err.message || '(kein Grund)');
     }
   }
