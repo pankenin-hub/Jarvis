@@ -70,6 +70,7 @@ app.whenReady().then(() => {
   // Spotify-Widget: was läuft gerade (Cover als data:-URL, weil das HUD keine fremden Bilder lädt)
   const artCache = new Map();
   let ctxName = { uri: '', name: null, at: 0 };
+  ipcMain.handle('data:pins', () => ({ ok: true, data: require('./pins').list(config) }));
   ipcMain.handle('data:spotify', async () => {
     const st = await spotify.status();
     if (!st.running || !st.playing) return { ok: true, data: st };
@@ -114,6 +115,7 @@ app.whenReady().then(() => {
     },
     onTool: (name, input) => send('brain:tool', name, input),
     onTheme: (theme) => send('ui:theme', theme),
+    onPins: (p) => send('ui:pins', p),
     onPreview: (p) => {
       const id = `p${Date.now()}`;
       previews.push({ id, name: p.name });

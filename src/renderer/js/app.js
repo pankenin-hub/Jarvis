@@ -61,11 +61,41 @@ async function loadWeather() {
   $('w-city').textContent = w.city;
   $('w-icon').innerHTML = info.icon;
   $('w-temp').textContent = `${fmt(w.now.temp)}°`;
-  $('w-desc').textContent = `${info.text} · gefühlt ${fmt(w.now.feels)}° · Wind ${fmt(w.now.wind)} km/h`;
-  $('w-days').innerHTML = w.days.slice(1, 5).map((d) => {
+  $('w-desc').textContent = `${info.text} · gefühlt ${fmt(w.now.feels)}°`;
+  $('w-days').innerHTML = w.days.slice(1, 4).map((d) => {
     const day = new Date(d.date).toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
-    return `<div>${esc(day)}<b>${fmt(d.max)}° / ${fmt(d.min)}°</b>${fmt(d.rain ?? 0)} %</div>`;
+    return `<div>${esc(day)}<b>${fmt(d.max)}°</b></div>`;
   }).join('');
+}
+
+// ---------- Pinnwand: Dinge, die Jarvis anpinnen soll ----------
+// Je mehr Zettel, desto kleiner die Schrift: es wird so lange verkleinert, bis alles passt.
+const PIN_COLORS = ['#ffd166', '#7bdff2', '#b2f7a3', '#f7a8d8', '#c3b5ff'];
+function renderPins(pins) {
+  const panel = $('p-pins');
+  panel.hidden = !pins.length;
+  if (!pins.length) return;
+  $('pin-count').textContent = String(pins.length);
+  const box = $('pins');
+  const known = new Set([...box.children].map((c) => c.dataset.id));
+  box.innerHTML = pins.map((p, i) => {
+    const color = PIN_COLORS[p.color ?? i % PIN_COLORS.length] || PIN_COLORS[0];
+    const tilt = ((p.id.charCodeAt(p.id.length - 1) % 5) - 2) * 0.6;
+    return `<div class="pin${known.has(p.id) ? '' : ' new'}" data-id="${esc(p.id)}" style="--pin:${color};--tilt:${tilt}deg"><span class="n">${i + 1}</span>${esc(p.text)}</div>`;
+  }).join('');
+  // Schriftgröße an die Menge anpassen
+  // Groß anfangen und nur so weit verkleinern, bis alle Zettel hineinpassen
+  let size = 16;
+  box.style.setProperty('--pin-size', size + 'px');
+  for (let i = 0; i < 20 && box.scrollHeight > box.clientHeight + 1 && size > 8; i++) {
+    size -= 0.5;
+    box.style.setProperty('--pin-size', size + 'px');
+  }
+}
+async function loadPins() {
+  if (!api.pins) return;
+  const r = await api.pins();
+  if (r && r.ok) renderPins(r.data);
 }
 
 // ---------- Bitcoin ----------
@@ -151,7 +181,8 @@ function renderSchool() {
     }
   }
   if (!next) {
-    $('school').innerHTML = '<div class="muted small">Trag deinen Stundenplan in config.json ein, dann zeige ich hier das nächste Fach. Lernhilfe und Videos folgen im nächsten Schritt.</div>';
+    // Ohne Stundenplan ausblenden: Platz für Kalender und Pinnwand
+    $('p-school').hidden = true;
     return;
   }
   const when = next.at.toLocaleDateString('de-DE', { weekday: 'long' }) + ', ' + next.at.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -525,6 +556,8 @@ async function every(fn, seconds) {
   every(loadBitcoin, rs.bitcoin || 60);
   every(loadNews, rs.news || 600);
   every(loadCalendar, rs.calendar || 600);
+  every(loadPins, 30);
+  if (api.onPins) api.onPins((p) => renderPins(p));
   every(loadSystem, rs.system || 3);
   every(loadSpotify, rs.spotify || 2);
   // Mit Aktivierungswort hört Jarvis von Anfang an zu

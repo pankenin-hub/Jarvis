@@ -24,22 +24,23 @@
 </header>
 
 <aside class="col left">
-  <div class="clock">
-    <div class="time"><span id="clock-hm">--:--</span><span class="sec" id="clock-s">:--</span></div>
-    <div class="date" id="clock-date"></div>
-  </div>
-
-  <section class="panel" id="p-weather">
-    <h2>Wetter <span class="sub" id="w-city"></span></h2>
-    <div class="weather-now">
-      <div class="w-icon" id="w-icon"></div>
-      <div>
-        <div class="big" id="w-temp">–</div>
-        <div class="muted" id="w-desc">Lade …</div>
-      </div>
+  <div class="top-row">
+    <div class="clock">
+      <div class="time"><span id="clock-hm">--:--</span><span class="sec" id="clock-s">:--</span></div>
+      <div class="date" id="clock-date"></div>
     </div>
-    <div class="w-days" id="w-days"></div>
-  </section>
+    <section class="panel weather-mini" id="p-weather">
+      <div class="weather-now">
+        <div class="w-icon" id="w-icon"></div>
+        <div>
+          <div class="w-temp" id="w-temp">–</div>
+          <div class="muted small" id="w-city"></div>
+        </div>
+      </div>
+      <div class="muted small w-desc" id="w-desc">Lade …</div>
+      <div class="w-days" id="w-days"></div>
+    </section>
+  </div>
 
   <section class="panel" id="p-calendar">
     <h2>Kalender</h2>
@@ -49,6 +50,11 @@
   <section class="panel" id="p-school">
     <h2>Schule</h2>
     <div id="school"></div>
+  </section>
+
+  <section class="panel pinboard" id="p-pins" hidden>
+    <h2>Pinnwand <span class="sub" id="pin-count"></span></h2>
+    <div class="pins" id="pins"></div>
   </section>
 </aside>
 
