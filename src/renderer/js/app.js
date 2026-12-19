@@ -205,11 +205,13 @@ async function askJarvis(text) {
     return;
   }
   thinking = true;
+  mic.mute(true);
   answerText = '';
   setLabel('DENKE NACH …', true);
   showExchange(text, '…');
   const r = await api.ask(text);
   thinking = false;
+  if (!speaking) mic.mute(false);
   showExchange(text, r.ok ? r.text : r.error);
   setLabel(mic.active ? 'BEREIT' : 'LEERTASTE: MIKROFON AN', mic.active);
 }
@@ -229,6 +231,7 @@ if (api.onDelta) {
   api.onTheme((t) => applyTheme(t));
   api.onSpeaking((on) => {
     speaking = on;
+    mic.mute(on);
     if (on) setLabel('SPRICHT … (ESC ZUM STOPPEN)', true);
     else setLabel(mic.active ? 'BEREIT' : 'LEERTASTE: MIKROFON AN', mic.active);
   });

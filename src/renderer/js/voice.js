@@ -11,6 +11,9 @@ export function createMicMeter(onLevel, onUtterance, onSpeaking = () => {}) {
   let stream = null;
   let raf = 0;
   let finish = () => {};
+  let muted = false; // während Jarvis spricht: Mikrofon-Audio verwerfen
+  let muteUntil = 0; // Nachhall-Pause nach dem Sprechen
+  let drop = () => {};
 
   async function start() {
     stream = await navigator.mediaDevices.getUserMedia({
@@ -64,8 +67,20 @@ export function createMicMeter(onLevel, onUtterance, onSpeaking = () => {}) {
       chunks = [];
     };
 
+    // Alles bisher Aufgenommene verwerfen (z. B. weil Jarvis gerade selbst spricht)
+    drop = () => {
+      if (speaking) {
+        speaking = false;
+        onSpeaking(false);
+      }
+      chunks = [];
+      preRoll.length = 0;
+      preRollMs = 0;
+    };
+
     node.port.onmessage = (e) => {
       const frame = e.data;
+      if (muted || performance.now() < muteUntil) return drop();
       const ms = (frame.length / SAMPLE_RATE) * 1000;
       let s = 0;
       for (let i = 0; i < frame.length; i++) s += frame[i] * frame[i];
@@ -108,5 +123,13 @@ export function createMicMeter(onLevel, onUtterance, onSpeaking = () => {}) {
   }
 
   // Satz sofort beenden (z. B. per Leertaste), ohne auf die Pause zu warten
-  return { start, stop, finishNow: () => finish(), get active() { return !!stream; } };
+  // Während Jarvis spricht, hört er nicht zu (sonst hört er sich selbst über die Lautsprecher).
+  // Nach dem Sprechen noch kurz warten, bis der Nachhall im Raum verklungen ist.
+  function mute(on, holdMs = 900) {
+    muted = on;
+    if (on) drop();
+    else muteUntil = performance.now() + holdMs;
+  }
+
+  return { start, stop, mute, finishNow: () => finish(), get active() { return !!stream; } };
 }

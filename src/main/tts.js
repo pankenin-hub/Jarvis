@@ -19,7 +19,23 @@ function has(cmd) {
   }
 }
 const HAS_SOX = has('sox');
-const PLAYER = ['pw-play', 'paplay', 'aplay'].find(has);
+const PLAYERS = ['pw-play', 'paplay', 'aplay'].filter(has);
+
+// Abspielen; klappt ein Player nicht (z. B. weil gerade das Audiogerät gewechselt wurde),
+// den nächsten versuchen.
+async function play(file) {
+  let last;
+  for (const player of PLAYERS) {
+    try {
+      return await run(player, [file]);
+    } catch (err) {
+      if (err.message === 'abgebrochen') throw err;
+      last = err;
+      console.error('[Jarvis] Abspielen mit', player, 'fehlgeschlagen:', err.message || '(kein Grund)');
+    }
+  }
+  throw last || new Error('kein Audio-Player gefunden');
+}
 
 function clean(text) {
   return text
@@ -61,7 +77,7 @@ async function speak(config, text) {
   const piper = v.engine !== 'espeak' && piperModel(v);
 
   try {
-    if (piper && PLAYER) {
+    if (piper && PLAYERS.length) {
       const raw = path.join(os.tmpdir(), `jarvis-tts-${process.pid}.wav`);
       await run(piper.bin, ['--model', piper.model, '--output_file', raw, '--length_scale', String(v.lengthScale || 1.0)], t);
       let file = raw;
@@ -70,7 +86,7 @@ async function speak(config, text) {
         // etwas tiefer, leichter Hall, minimal „Funk“-Höhen – der KI-Butler-Klang
         await run('sox', [raw, file, 'pitch', String(v.pitch ?? -150), 'reverb', '20', '50', '60', 'treble', '+2', 'norm', '-1']);
       }
-      await run(PLAYER, [file]);
+      await play(file);
       return;
     }
   } catch (err) {
