@@ -248,6 +248,9 @@ async function renderPages(config, relPath, maxPages = MAX_PAGES) {
     return { kind: 'images', pages: [`data:image/${mime};base64,` + fs.readFileSync(abs).toString('base64')] };
   }
   if (['.docx', '.doc', '.pptx', '.ppt', '.odt', '.odp', '.rtf', '.xlsx', '.ods'].includes(ext)) {
+    // Liegt daneben eine gleichnamige PDF, die nehmen: schneller und originalgetreu
+    const twin = abs.slice(0, -ext.length) + '.pdf';
+    if (fs.existsSync(twin)) return { kind: 'images', pages: await pdfToImages(twin, maxPages) };
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-umwandeln-'));
     try {
       // Eigenes LibreOffice-Profil, damit ein geöffnetes LibreOffice von Eric nicht stört
