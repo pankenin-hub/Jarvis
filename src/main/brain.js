@@ -681,20 +681,40 @@ function createBrain(config, hooks) {
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
       const model = strong ? strongModel : baseModel;
       const effort = strong ? strongEffort : baseEffort;
-      // Das starke Modell braucht think_harder nicht mehr
-      const tools = strong ? TOOLS.filter((t) => t.name !== 'think_harder') : TOOLS;
-      const stream = client.beta.messages.stream({
-        model,
-        max_tokens: 16000,
-        system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }, ...(memoryBlock ? [memoryBlock] : [])],
-        output_config: { effort },
-        tools: [...tools, ...serverTools],
-        messages,
+      // Werkzeugliste in JEDER Anfrage gleich lassen: Denk-Blöcke früherer Antworten sind an sie
+      // gebunden; eine andere Liste ließ die nächste Frage mit Fehler 400 scheitern.
+      const betas = [];
+      const extra = {};
+      if (FALLBACK_MODELS.includes(model)) {
         // Lehnt das Modell eine Anfrage aus Sicherheitsgründen ab, springt serverseitig ein Ersatzmodell ein
-        ...(FALLBACK_MODELS.includes(model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
-      });
-      stream.on('text', (delta) => hooks.onDelta(delta));
-      const msg = await stream.finalMessage();
+        betas.push('server-side-fallback-2026-07-01');
+        extra.fallbacks = 'default';
+        // Passt ein alter Denk-Block trotzdem nicht mehr, ihn weglassen statt die Frage abzulehnen
+        betas.push('thinking-binding-controls-2026-08-01');
+        extra.thinking = { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } };
+      }
+      let msg;
+      try {
+        const stream = client.beta.messages.stream({
+          model,
+          max_tokens: 16000,
+          system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }, ...(memoryBlock ? [memoryBlock] : [])],
+          output_config: { effort },
+          tools: [...TOOLS, ...serverTools],
+          messages,
+          ...(betas.length ? { betas } : {}),
+          ...extra,
+        });
+        stream.on('text', (delta) => hooks.onDelta(delta));
+        msg = await stream.finalMessage();
+      } catch (err) {
+        // Abgelehnte Anfrage: Gespräch neu beginnen, damit die nächste Frage wieder klappt
+        if (err instanceof Anthropic.BadRequestError) {
+          console.error('[Jarvis] Anfrage abgelehnt (400):', err.message);
+          messages = [];
+        }
+        throw err;
+      }
 
       // Komplette Antwort anhängen (inkl. Denk-Blöcken), nicht nur den Text
       messages.push({ role: 'assistant', content: msg.content });
@@ -712,9 +732,10 @@ function createBrain(config, hooks) {
         if (block.type !== 'tool_use') continue;
         hooks.onTool(block.name, block.input);
         if (block.name === 'think_harder') {
+          const already = strong;
           if (!strong && hooks.onModel) hooks.onModel(strongModel);
           strong = true;
-          results.push({ type: 'tool_result', tool_use_id: block.id, content: 'Umgeschaltet: Ab jetzt antwortet das starke Modell auf diese Frage. Denk gründlich nach.' });
+          results.push({ type: 'tool_result', tool_use_id: block.id, content: already ? 'Du bist bereits das starke Modell. Mach einfach gründlich weiter.' : 'Umgeschaltet: Ab jetzt antwortet das starke Modell auf diese Frage. Denk gründlich nach.' });
           continue;
         }
         let r;
@@ -750,7 +771,7 @@ function describeError(err) {
   if (err instanceof Anthropic.AuthenticationError) return 'Mein API-Schlüssel fehlt oder ist ungültig. Bitte in config.json eintragen.';
   if (err instanceof Anthropic.PermissionDeniedError) return 'Der API-Schlüssel hat keine Berechtigung für dieses Modell.';
   if (err instanceof Anthropic.RateLimitError) return 'Ich bekomme gerade zu viele Anfragen. Bitte gleich noch einmal versuchen.';
-  if (err instanceof Anthropic.BadRequestError) return `Die Anfrage wurde abgelehnt: ${err.message}`;
+  if (err instanceof Anthropic.BadRequestError) return 'Da ist bei mir intern etwas durcheinandergeraten. Ich habe das Gespräch neu begonnen, frag bitte einfach noch einmal.';
   if (err instanceof Anthropic.APIConnectionError) return 'Ich erreiche meinen Server nicht. Ist das Internet verbunden?';
   if (err instanceof Anthropic.APIError) return `Fehler vom Server (${err.status}).`;
   return `Unerwarteter Fehler: ${err.message}`;
