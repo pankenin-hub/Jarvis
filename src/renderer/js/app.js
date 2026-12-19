@@ -3,6 +3,7 @@ import { toggleChat, chatDelta } from './chat.js';
 import { createScene } from './scene.js';
 import { createMicMeter } from './voice.js';
 import { showPreview, closePreview } from './preview.js';
+import { showChart, closeChart } from './charts.js';
 import { DEMO } from './demo.js';
 import { weatherInfo } from './weather-codes.js';
 import { openWeb, sizeWeb, close as closeWeb } from './webpanel.js';
@@ -410,8 +411,8 @@ if (api.onDelta) {
   });
   api.onTheme((t) => applyTheme(t));
   if (api.onPreview) {
-    api.onPreview((p) => showPreview(p));
-    api.onPreviewClose((id) => closePreview(id));
+    api.onPreview((p) => (p.kind === 'chart' ? showChart(p, (id) => api.previewClosed && api.previewClosed(id)) : showPreview(p)));
+    api.onPreviewClose((id) => closeChart(id) || closePreview(id));
   }
   if (api.onWebOpen) {
     api.onWebOpen((p) => openWeb(p.url));

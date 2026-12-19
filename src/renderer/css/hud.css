@@ -369,3 +369,46 @@ body:not(.recording) .wave i { transition: none; }
 }
 .webpanel header button:hover { border-color: var(--accent); }
 .webpanel webview { flex: 1; width: 100%; background: #fff; border-radius: 0 0 12px 12px; overflow: hidden; }
+
+/* ---------- Grafiken in der Mitte (bis zu 4) ----------
+   1 Grafik: Größe nach Wunsch · 2: nebeneinander · 3–4: 2 × 2 */
+.charts {
+  position: fixed; z-index: 23; left: 50%; top: 52%; transform: translate(-50%, -50%);
+  display: grid; gap: 18px; justify-content: center; align-content: center; pointer-events: none;
+}
+.charts[hidden] { display: none; }
+.charts[data-count='1'] { grid-template-columns: auto; }
+.charts[data-count='2'] { grid-template-columns: repeat(2, auto); }
+.charts[data-count='3'], .charts[data-count='4'] { grid-template-columns: repeat(2, auto); }
+.chart {
+  pointer-events: auto; display: flex; flex-direction: column; border-radius: 14px; padding: 8px 12px 8px 14px; overflow: hidden;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03)), rgba(8, 6, 20, 0.9);
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06) inset, 0 0 26px color-mix(in srgb, var(--accent) 40%, transparent), 0 26px 50px rgba(0, 0, 0, 0.55);
+  opacity: 0; transform: scale(0.96); transition: opacity 0.35s ease, transform 0.35s ease;
+}
+.chart.in { opacity: 1; transform: none; }
+.charts[data-count='1'] .chart.size-klein { width: 34vw; height: 36vh; }
+.charts[data-count='1'] .chart.size-mittel { width: 46vw; height: 50vh; }
+.charts[data-count='1'] .chart.size-gross { width: 62vw; height: 68vh; }
+.charts[data-count='2'] .chart { width: 33vw; height: 42vh; }
+.charts[data-count='2'] .chart.size-klein { height: 34vh; }
+.charts[data-count='3'] .chart, .charts[data-count='4'] .chart { width: 31vw; height: 34vh; }
+.chart header { display: flex; align-items: center; gap: 8px; font: 600 14px/1.2 'Rajdhani', sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
+.chart header .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); flex: none; }
+.chart .c-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.chart .c-close {
+  margin-left: auto; flex: none; width: 40px; height: 34px; border-radius: 9px; cursor: pointer; font-size: 16px; color: var(--text);
+  background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.chart .c-close:hover { border-color: var(--accent); }
+.chart .c-sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.chart .c-sub:empty, .chart .c-legend:empty { display: none; }
+.chart .c-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; margin-top: 6px; color: var(--text); }
+.chart .c-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.chart .c-plot { flex: 1; width: 100%; min-height: 0; margin-top: 4px; overflow: visible; }
+.chart .c-plot .grid { stroke: rgba(255, 255, 255, 0.08); }
+.chart .c-plot .ax { fill: var(--muted); font-size: 11px; }
+.chart .c-plot .lbl { fill: var(--text); font-size: 12px; }
+.chart .c-plot .val { fill: var(--text); font-size: 11px; font-weight: 600; }
+.chart .c-src { color: var(--muted); font-size: 10.5px; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
