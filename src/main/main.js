@@ -76,30 +76,43 @@ app.whenReady().then(() => {
   const win = createWindow();
   const send = (ch, ...args) => !win.isDestroyed() && win.webContents.send(ch, ...args);
 
+  let speaker = null; // spricht die Antwort Satz für Satz, während Claude noch schreibt
   const brain = createBrain(config, {
-    onDelta: (t) => send('brain:delta', t),
+    onDelta: (t) => {
+      send('brain:delta', t);
+      if (speaker) speaker.push(t);
+    },
     onTool: (name, input) => send('brain:tool', name, input),
     onTheme: (theme) => send('ui:theme', theme),
   });
   let asking = Promise.resolve();
   ipcMain.handle('brain:ask', (_e, text) => {
     asking = asking.then(async () => {
+      tts.stop();
+      const t0 = Date.now();
+      speaker = tts.createSpeaker(config, {
+        onStart: () => {
+          console.log(`[Jarvis] Erster Ton nach ${Date.now() - t0} ms`);
+          send('tts:state', true);
+        },
+      });
       try {
         console.log('[Jarvis] Frage an Claude:', text);
-        const t0 = Date.now();
         const answer = await brain.ask(text);
-        console.log(`[Jarvis] Antwort nach ${Date.now() - t0} ms: ${answer}`);
-        send('tts:state', true);
-        await tts.speak(config, answer);
-        send('tts:state', false);
+        console.log(`[Jarvis] Antwort komplett nach ${Date.now() - t0} ms: ${answer}`);
+        const s = speaker;
+        speaker = null;
+        await s.end();
         return { ok: true, text: answer };
       } catch (err) {
+        speaker = null;
         console.error('[Jarvis] Gehirn:', err);
         const msg = describeError(err);
         send('tts:state', true);
         await tts.speak(config, msg);
-        send('tts:state', false);
         return { ok: false, error: msg };
+      } finally {
+        send('tts:state', false);
       }
     });
     return asking;

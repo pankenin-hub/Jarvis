@@ -1,7 +1,7 @@
 // Mikrofon: misst den Pegel (für Kugel und Welle) und schneidet gesprochene Sätze heraus.
 // Ein Satz endet, wenn du kurz still bist. Dann wird er als 16-kHz-Audio weitergereicht.
 const SAMPLE_RATE = 16000;
-const SILENCE_MS = 900; // so lange Stille beendet einen Satz
+const SILENCE_MS = 700; // so lange Stille beendet einen Satz (kürzer = schneller, aber Sprechpausen schneiden eher ab)
 const MIN_SPEECH_MS = 400; // kürzere Geräusche werden ignoriert
 const MAX_SPEECH_MS = 15000; // längstens 15 Sekunden am Stück
 const PRE_ROLL_MS = 300; // etwas Audio vor dem Sprechbeginn mitnehmen

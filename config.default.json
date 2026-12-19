@@ -54,10 +54,14 @@
     "engine": "piper",
     "piperVoice": "de_DE-thorsten-high",
     "lengthScale": 1.0,
-    "effects": true,
+    "effects": false,
     "pitch": -150,
     "command": "espeak-ng",
     "voice": "de+m3",
-    "speed": 165
+    "speed": 165,
+    "filter": "asetrate=22050*0.92,aresample=22050,atempo=1.087,aecho=0.8:0.6:40:0.25,highpass=f=80"
+  },
+  "ui": {
+    "showText": false
   }
 }

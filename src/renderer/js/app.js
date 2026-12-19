@@ -196,6 +196,11 @@ let thinking = false;
 let answerText = '';
 
 let showExchange = function (question, answer) {
+  // Text nur anzeigen, wenn in config.json "ui": { "showText": true } steht
+  if (!(config.ui && config.ui.showText)) {
+    $('voice-text').textContent = '';
+    return;
+  }
   $('voice-text').innerHTML = `<span class="heard">„${esc(question)}“</span><br>${esc(answer)}`;
 };
 

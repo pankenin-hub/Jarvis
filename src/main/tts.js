@@ -1,14 +1,18 @@
 // Sprachausgabe (Text → Stimme).
 // Bevorzugt Piper (natürliche Offline-Stimme, siehe scripts/install-piper.sh),
-// sonst espeak-ng als Notlösung. Mit sox (falls installiert) gibt es den „KI-Klang“:
-// etwas tiefer und mit leichtem Hall.
+// sonst espeak-ng als Notlösung.
+//
+// Schnell: Die Antwort wird Satz für Satz gesprochen, sobald Claude den Satz fertig
+// geschrieben hat. Während ein Satz läuft, wird der nächste schon erzeugt.
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
 const PIPER_DIR = path.join(os.homedir(), '.local', 'share', 'jarvis', 'piper');
-let current = [];
+let current = new Set();
+let generation = 0; // wird bei stop() erhöht, damit laufende Ausgaben abbrechen
+let fileNo = 0;
 
 function has(cmd) {
   try {
@@ -18,8 +22,34 @@ function has(cmd) {
     return false;
   }
 }
+const HAS_FFMPEG = has('ffmpeg');
 const HAS_SOX = has('sox');
 const PLAYERS = ['pw-play', 'paplay', 'aplay'].filter(has);
+
+function clean(text) {
+  return text
+    .replace(/[*_#`>|]/g, ' ')
+    .replace(/\[(.*?)\]\(.*?\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, 'Link')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function run(cmd, args, input) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(cmd, args, { stdio: [input != null ? 'pipe' : 'ignore', 'ignore', 'pipe'] });
+    current.add(p);
+    let err = '';
+    p.stderr.on('data', (d) => (err += d));
+    p.on('error', reject);
+    p.on('close', (code, signal) => {
+      current.delete(p);
+      if (signal) return reject(new Error('abgebrochen'));
+      code === 0 ? resolve() : reject(new Error(`${cmd}: ${err.trim().split('\n').pop()}`));
+    });
+    if (input != null) p.stdin.end(input);
+  });
+}
 
 // Abspielen; klappt ein Player nicht (z. B. weil gerade das Audiogerät gewechselt wurde),
 // den nächsten versuchen.
@@ -37,31 +67,6 @@ async function play(file) {
   throw last || new Error('kein Audio-Player gefunden');
 }
 
-function clean(text) {
-  return text
-    .replace(/[*_#`>|]/g, ' ')
-    .replace(/\[(.*?)\]\(.*?\)/g, '$1')
-    .replace(/https?:\/\/\S+/g, 'Link')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function run(cmd, args, input) {
-  return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { stdio: [input != null ? 'pipe' : 'ignore', 'ignore', 'pipe'] });
-    current.push(p);
-    let err = '';
-    p.stderr.on('data', (d) => (err += d));
-    p.on('error', reject);
-    p.on('close', (code, signal) => {
-      current = current.filter((x) => x !== p);
-      if (signal) return reject(new Error('abgebrochen'));
-      code === 0 ? resolve() : reject(new Error(`${cmd}: ${err.trim().split('\n').pop()}`));
-    });
-    if (input != null) p.stdin.end(input);
-  });
-}
-
 function piperModel(v) {
   const name = v.piperVoice || 'de_DE-thorsten-high';
   const model = path.join(PIPER_DIR, 'voices', `${name}.onnx`);
@@ -69,41 +74,141 @@ function piperModel(v) {
   return fs.existsSync(model) && fs.existsSync(bin) ? { bin, model } : null;
 }
 
-async function speak(config, text) {
-  stop();
-  const v = config.voice || {};
-  if (v.enabled === false || !text) return;
-  const t = clean(text);
-  const piper = v.engine !== 'espeak' && piperModel(v);
-
-  try {
-    if (piper && PLAYERS.length) {
-      const raw = path.join(os.tmpdir(), `jarvis-tts-${process.pid}.wav`);
-      await run(piper.bin, ['--model', piper.model, '--output_file', raw, '--length_scale', String(v.lengthScale || 1.0)], t);
-      let file = raw;
-      if (HAS_SOX && v.effects !== false) {
-        file = raw.replace('.wav', '-fx.wav');
-        // etwas tiefer, leichter Hall, minimal „Funk“-Höhen – der KI-Butler-Klang
-        await run('sox', [raw, file, 'pitch', String(v.pitch ?? -150), 'reverb', '20', '50', '60', 'treble', '+2', 'norm', '-1']);
-      }
-      await play(file);
-      return;
+// Erzeugt eine WAV-Datei für einen Satz (Piper + optional Klang-Effekt)
+async function synthesize(v, piper, text) {
+  const base = path.join(os.tmpdir(), `jarvis-tts-${process.pid}-${fileNo++}`);
+  const raw = `${base}.wav`;
+  const args = ['--model', piper.model, '--output_file', raw, '--length_scale', String(v.lengthScale || 1.0)];
+  if (v.speaker != null) args.push('--speaker', String(v.speaker));
+  await run(piper.bin, args, text);
+  if (v.effects && (v.filter || HAS_SOX)) {
+    const fx = `${base}-fx.wav`;
+    try {
+      if (v.filter && HAS_FFMPEG) await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', raw, '-af', v.filter, fx]);
+      else if (HAS_SOX) await run('sox', [raw, fx, 'pitch', String(v.pitch ?? -150), 'reverb', '20', '50', '60', 'treble', '+2', 'norm', '-1']);
+      fs.unlink(raw, () => {});
+      return fx;
+    } catch (err) {
+      if (err.message === 'abgebrochen') throw err;
+      console.error('[Jarvis] Klang-Effekt:', err.message);
     }
-  } catch (err) {
-    if (err.message === 'abgebrochen') return;
-    console.error('[Jarvis] Piper-Sprachausgabe:', err.message, '– nehme espeak-ng');
+  }
+  return raw;
+}
+
+function espeak(v, text) {
+  return run(v.command || 'espeak-ng', ['-v', v.voice || 'de+m3', '-s', String(v.speed || 165), '-p', '35', text]);
+}
+
+// Text in Sätze zerlegen. Gibt fertige Sätze zurück und den Rest, der noch wächst.
+function splitSentences(buf, final) {
+  const out = [];
+  let last = 0;
+  // Satzende = Satzzeichen gefolgt von Leerraum (so bleiben „3.5“ und „88.000“ ganz)
+  const re = /[.!?…:;\n]+(?=\s)/g;
+  let m;
+  while ((m = re.exec(buf))) {
+    const end = m.index + m[0].length;
+    out.push(buf.slice(last, end));
+    last = end;
+  }
+  let rest = buf.slice(last);
+  if (final && rest.trim()) {
+    out.push(rest);
+    rest = '';
+  }
+  // Sehr kurze Stücke an den nächsten Satz hängen (klingt natürlicher)
+  const merged = [];
+  let carry = '';
+  for (const s of out) {
+    carry += s;
+    if (clean(carry).length >= 12) {
+      merged.push(carry);
+      carry = '';
+    }
+  }
+  if (carry) {
+    if (final) merged.push(carry);
+    else rest = carry + rest;
+  }
+  return { sentences: merged.map(clean).filter(Boolean), rest };
+}
+
+// Sprecher für eine Antwort: push(textStück) beliebig oft, dann end().
+// onStart wird gerufen, wenn der erste Ton läuft; end() löst auf, wenn alles gesprochen ist.
+function createSpeaker(config, { onStart = () => {} } = {}) {
+  const v = config.voice || {};
+  const enabled = v.enabled !== false;
+  const piper = v.engine !== 'espeak' && PLAYERS.length && piperModel(v);
+  const gen = generation;
+  let buf = '';
+  let started = false;
+  let usePiper = !!piper;
+  // Kette: jeder Satz wird sofort erzeugt (parallel), aber der Reihe nach abgespielt
+  let playing = Promise.resolve();
+
+  function enqueue(sentence) {
+    if (!enabled || gen !== generation) return;
+    const fileP = usePiper ? synthesize(v, piper, sentence).catch((err) => err) : Promise.resolve(null);
+    playing = playing.then(async () => {
+      if (gen !== generation) return;
+      const file = await fileP;
+      if (gen !== generation) return;
+      if (!started) {
+        started = true;
+        onStart();
+      }
+      try {
+        if (file instanceof Error) throw file;
+        if (file) {
+          await play(file);
+          fs.unlink(file, () => {});
+          return;
+        }
+      } catch (err) {
+        if (err.message === 'abgebrochen') return;
+        console.error('[Jarvis] Piper-Sprachausgabe:', err.message, '– nehme espeak-ng');
+      }
+      try {
+        await espeak(v, sentence);
+      } catch (err) {
+        if (err.message !== 'abgebrochen') console.error('[Jarvis] Sprachausgabe:', err.message);
+      }
+    });
   }
 
-  try {
-    await run(v.command || 'espeak-ng', ['-v', v.voice || 'de+m3', '-s', String(v.speed || 165), '-p', '35', t]);
-  } catch (err) {
-    if (err.message !== 'abgebrochen') console.error('[Jarvis] Sprachausgabe:', err.message);
-  }
+  return {
+    push(text) {
+      buf += text;
+      const { sentences, rest } = splitSentences(buf, false);
+      buf = rest;
+      sentences.forEach(enqueue);
+    },
+    async end(extra) {
+      if (extra) buf += extra;
+      const { sentences } = splitSentences(buf, true);
+      buf = '';
+      sentences.forEach(enqueue);
+      await playing;
+      return started;
+    },
+    get started() {
+      return started;
+    },
+  };
+}
+
+// Einen ganzen Text sprechen (z. B. Fehlermeldungen)
+async function speak(config, text, opts) {
+  stop();
+  const s = createSpeaker(config, opts);
+  await s.end(text);
 }
 
 function stop() {
+  generation++;
   for (const p of current) p.kill();
-  current = [];
+  current.clear();
 }
 
-module.exports = { speak, stop, PIPER_DIR };
+module.exports = { speak, stop, createSpeaker, splitSentences, PIPER_DIR };
