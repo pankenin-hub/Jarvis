@@ -3,6 +3,7 @@
 // mit einmaliger Anmeldung (spotify-web.js); ohne sie öffnet Jarvis nur die Suche in der App.
 // Spricht Jarvis, wird Spotify leiser (über PipeWire/PulseAudio, pactl).
 const { execFile } = require('child_process');
+const kwin = require('./kwin');
 
 const BUS_NAME = 'org.mpris.MediaPlayer2.spotify';
 const PATH = '/org/mpris/MediaPlayer2';
@@ -51,12 +52,22 @@ async function status() {
   }
 }
 
+// Erics Wunsch: Spotify läuft unsichtbar im Hintergrund, angezeigt wird nur das kleine Widget im HUD.
+// Das Spotify-Fenster erscheint erst nach ein paar Sekunden und holt sich beim Abspielen manchmal
+// wieder nach vorne, deshalb mehrmals minimieren.
+function hideWindowSoon() {
+  for (const ms of [800, 2000, 4000, 7000]) setTimeout(() => kwin.minimize('spotify').catch(() => {}), ms);
+}
+
 async function control(action, uri) {
   if (!(await connect())) {
     // Spotify starten, dann noch einmal versuchen
     execFile('spotify', [], { detached: true, stdio: 'ignore' }, () => {});
+    hideWindowSoon();
     for (let i = 0; i < 20 && !(await connect()); i++) await new Promise((r) => setTimeout(r, 500));
     if (!player) throw new Error('Spotify ließ sich nicht starten');
+  } else if (action === 'open') {
+    hideWindowSoon(); // „Spiel …“ holt das Fenster sonst nach vorne
   }
   switch (action) {
     case 'play': return player.Play();

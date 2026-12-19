@@ -7,6 +7,7 @@ const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const kwin = require('./kwin');
 
 const PORT = 9222;
 let ws = null;
@@ -100,15 +101,7 @@ async function placeWindow() {
         workspace.activeWindow = w;
       }
     }`;
-  const file = path.join(os.tmpdir(), `jarvis-kwin-${process.pid}.js`);
-  fs.writeFileSync(file, script);
-  const q = (await sh('which', ['qdbus6'])).trim() ? 'qdbus6' : 'qdbus';
-  const id = (await sh(q, ['org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.loadScript', file, 'jarvis-firefox'])).trim();
-  if (id) {
-    await sh(q, ['org.kde.KWin', `/Scripting/Script${id}`, 'org.kde.kwin.Script.run']);
-    await sh(q, ['org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.unloadScript', 'jarvis-firefox']);
-  }
-  fs.unlink(file, () => {});
+  await kwin.runScript(script, 'jarvis-firefox');
 }
 
 async function evaluate(expr) {
