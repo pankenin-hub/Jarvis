@@ -74,9 +74,43 @@ function piperModel(v) {
   return fs.existsSync(model) && fs.existsSync(bin) ? { bin, model } : null;
 }
 
-// Erzeugt eine WAV-Datei für einen Satz (Piper + optional Klang-Effekt)
+// Microsoft-Onlinestimmen über das Programm edge-tts (braucht Internet).
+// Klappt es nicht (z. B. offline), springt Piper ein.
+const EDGE_BIN = path.join(os.homedir(), '.local', 'share', 'jarvis', 'tts-test', 'bin', 'edge-tts');
+function edgeCommand(v) {
+  const bin = v.edgeCommand || EDGE_BIN;
+  return fs.existsSync(bin) && HAS_FFMPEG ? bin : null;
+}
+async function synthesizeEdge(v, bin, text, base) {
+  const mp3 = `${base}.mp3`;
+  const wav = `${base}.wav`;
+  await run(bin, [
+    '--voice', v.edgeVoice || 'de-DE-ConradNeural',
+    `--rate=${v.edgeRate || '+0%'}`,
+    `--pitch=${v.edgePitch || '+0Hz'}`,
+    '--text', text,
+    '--write-media', mp3,
+  ]);
+  await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', mp3, wav]);
+  fs.unlink(mp3, () => {});
+  return wav;
+}
+
+// Erzeugt eine WAV-Datei für einen Satz (Edge oder Piper + optional Klang-Effekt)
 async function synthesize(v, piper, text) {
   const base = path.join(os.tmpdir(), `jarvis-tts-${process.pid}-${fileNo++}`);
+  if (v.engine === 'edge') {
+    const bin = edgeCommand(v);
+    if (bin) {
+      try {
+        return await synthesizeEdge(v, bin, text, base);
+      } catch (err) {
+        if (err.message === 'abgebrochen') throw err;
+        console.error('[Jarvis] Online-Stimme:', err.message, '– nehme Piper');
+      }
+    }
+    if (!piper) throw new Error('keine Stimme verfügbar');
+  }
   const raw = `${base}.wav`;
   const args = ['--model', piper.model, '--output_file', raw, '--length_scale', String(v.lengthScale || 1.0)];
   if (v.speaker != null) args.push('--speaker', String(v.speaker));
@@ -140,10 +174,11 @@ function createSpeaker(config, { onStart = () => {} } = {}) {
   const v = config.voice || {};
   const enabled = v.enabled !== false;
   const piper = v.engine !== 'espeak' && PLAYERS.length && piperModel(v);
+  const edge = v.engine === 'edge' && PLAYERS.length && edgeCommand(v);
   const gen = generation;
   let buf = '';
   let started = false;
-  let usePiper = !!piper;
+  const usePiper = !!(piper || edge);
   // Kette: jeder Satz wird sofort erzeugt (parallel), aber der Reihe nach abgespielt
   let playing = Promise.resolve();
 
