@@ -62,7 +62,10 @@ app.whenReady().then(() => {
 
   ipcMain.handle('stt:transcribe', async (_e, audio) => {
     try {
-      return { ok: true, text: await stt.transcribe(config, new Float32Array(audio)) };
+      const t0 = Date.now();
+      const text = await stt.transcribe(config, new Float32Array(audio));
+      console.log(`[Jarvis] Erkannt in ${Date.now() - t0} ms (${(audio.length / 16000).toFixed(1)} s Audio): ${text}`);
+      return { ok: true, text };
     } catch (err) {
       console.error('[Jarvis] Spracherkennung:', err.message);
       return { ok: false, error: err.message };
@@ -82,7 +85,10 @@ app.whenReady().then(() => {
   ipcMain.handle('brain:ask', (_e, text) => {
     asking = asking.then(async () => {
       try {
+        console.log('[Jarvis] Frage an Claude:', text);
+        const t0 = Date.now();
         const answer = await brain.ask(text);
+        console.log(`[Jarvis] Antwort nach ${Date.now() - t0} ms: ${answer}`);
         send('tts:state', true);
         await tts.speak(config, answer);
         send('tts:state', false);

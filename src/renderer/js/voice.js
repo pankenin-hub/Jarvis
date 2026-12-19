@@ -10,10 +10,11 @@ export function createMicMeter(onLevel, onUtterance, onSpeaking = () => {}) {
   let ctx = null;
   let stream = null;
   let raf = 0;
+  let finish = () => {};
 
   async function start() {
     stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false, channelCount: 1 },
     });
     ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
     const src = ctx.createMediaStreamSource(stream);
@@ -45,8 +46,23 @@ export function createMicMeter(onLevel, onUtterance, onSpeaking = () => {}) {
     let chunks = [];
     let speechMs = 0;
     let silenceMs = 0;
+    let peak = 0;
     const preRoll = [];
     let preRollMs = 0;
+
+    finish = () => {
+      if (!speaking) return;
+      speaking = false;
+      onSpeaking(false);
+      if (speechMs - silenceMs >= MIN_SPEECH_MS) {
+        const total = chunks.reduce((a, c) => a + c.length, 0);
+        const audio = new Float32Array(total);
+        let off = 0;
+        for (const c of chunks) { audio.set(c, off); off += c.length; }
+        onUtterance(audio);
+      }
+      chunks = [];
+    };
 
     node.port.onmessage = (e) => {
       const frame = e.data;
@@ -54,21 +70,20 @@ export function createMicMeter(onLevel, onUtterance, onSpeaking = () => {}) {
       let s = 0;
       for (let i = 0; i < frame.length; i++) s += frame[i] * frame[i];
       const rms = Math.sqrt(s / frame.length);
-      const threshold = Math.max(0.015, noiseFloor * 3);
-      const loud = rms > threshold;
 
       if (!speaking) {
-        // Grundrauschen langsam mitlernen
-        noiseFloor = noiseFloor * 0.995 + rms * 0.005;
+        // Grundrauschen mitlernen (schnell nach unten, langsam nach oben)
+        noiseFloor = rms < noiseFloor ? noiseFloor * 0.9 + rms * 0.1 : noiseFloor * 0.995 + rms * 0.005;
         preRoll.push(frame);
         preRollMs += ms;
         while (preRollMs > PRE_ROLL_MS && preRoll.length) preRollMs -= (preRoll.shift().length / SAMPLE_RATE) * 1000;
-        if (loud) {
+        if (rms > Math.max(0.02, noiseFloor * 3)) {
           speaking = true;
           chunks = preRoll.splice(0);
           preRollMs = 0;
           speechMs = 0;
           silenceMs = 0;
+          peak = rms;
           onSpeaking(true);
         }
         return;
@@ -76,19 +91,11 @@ export function createMicMeter(onLevel, onUtterance, onSpeaking = () => {}) {
 
       chunks.push(frame);
       speechMs += ms;
-      silenceMs = loud ? 0 : silenceMs + ms;
-      if (silenceMs >= SILENCE_MS || speechMs >= MAX_SPEECH_MS) {
-        speaking = false;
-        onSpeaking(false);
-        if (speechMs - silenceMs >= MIN_SPEECH_MS) {
-          const total = chunks.reduce((a, c) => a + c.length, 0);
-          const audio = new Float32Array(total);
-          let off = 0;
-          for (const c of chunks) { audio.set(c, off); off += c.length; }
-          onUtterance(audio);
-        }
-        chunks = [];
-      }
+      peak = Math.max(peak, rms);
+      // „Still“ heißt: deutlich leiser als beim Sprechen, auch wenn im Hintergrund etwas rauscht
+      const quiet = rms < Math.max(0.012, noiseFloor * 2, peak * 0.18);
+      silenceMs = quiet ? silenceMs + ms : 0;
+      if (silenceMs >= SILENCE_MS || speechMs >= MAX_SPEECH_MS) finish();
     };
   }
 
@@ -100,5 +107,6 @@ export function createMicMeter(onLevel, onUtterance, onSpeaking = () => {}) {
     onLevel(0, null);
   }
 
-  return { start, stop, get active() { return !!stream; } };
+  // Satz sofort beenden (z. B. per Leertaste), ohne auf die Pause zu warten
+  return { start, stop, finishNow: () => finish(), get active() { return !!stream; } };
 }

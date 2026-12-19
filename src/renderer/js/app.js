@@ -169,7 +169,7 @@ const mic = createMicMeter(
     });
   },
   (audio) => handleUtterance(audio),
-  (speaking) => { if (mic.active) setLabel(speaking ? 'ICH HÖRE ZU …' : 'BEREIT', true); }
+  (on) => { userSpeaking = on; if (mic.active) setLabel(on ? 'ICH HÖRE ZU … (LEERTASTE = FERTIG)' : 'BEREIT', true); }
 );
 
 function setLabel(text, on = false) {
@@ -289,7 +289,13 @@ function idleWave() {
   }
   requestAnimationFrame(idleWave);
 }
+let userSpeaking = false;
 async function toggleMic() {
+  // Spricht man gerade, beendet die Leertaste nur den Satz und schickt ihn sofort ab
+  if (mic.active && userSpeaking) {
+    mic.finishNow();
+    return;
+  }
   if (mic.active) {
     mic.stop();
     setLabel('LEERTASTE: MIKROFON AN');
