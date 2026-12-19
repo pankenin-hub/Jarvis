@@ -161,6 +161,11 @@ const bars = [...$('wave').children];
 let idlePhase = 0;
 const mic = createMicMeter(
   (level, bands) => {
+    // Solange Jarvis nur auf „Jarvis“ lauscht, bleiben Kugel und Welle ruhig
+    if (bands && wakeOn() && !document.body.classList.contains('recording')) {
+      scene.setLevel(0);
+      return;
+    }
     scene.setLevel(level);
     if (!bands) return;
     bars.forEach((b, i) => {
@@ -171,24 +176,21 @@ const mic = createMicMeter(
   (audio) => handleUtterance(audio),
   (on) => {
     userSpeaking = on;
-    if (on) heardWhileArmed = isArmed();
-    if (mic.active) setLabel(on ? 'ICH HÖRE ZU … (LEERTASTE = FERTIG)' : idleLabel(), true);
+    // Im Wartezustand (nur auf „Jarvis“ lauschen) bleibt die Anzeige ruhig
+    if (!wakeOn() && mic.active) setLabel(on ? 'ICH HÖRE ZU … (LEERTASTE = FERTIG)' : idleLabel(), true);
   }
 );
 
-// ---------- Aktivierungswort „Jarvis“ ----------
-// Das Mikrofon läuft dauerhaft. Jarvis reagiert nur, wenn ein Satz mit „Jarvis“ beginnt –
-// oder kurz nach seiner eigenen Antwort (Rückfrage) bzw. nach der Leertaste.
-let armedUntil = 0;
-let heardWhileArmed = false;
+// ---------- Aktivierungswort „Jarvis“ + Leertaste ----------
+// Ablauf: Jarvis lauscht still nur auf „Jarvis“. Hört er es, beginnt die Aufnahme (deutlich
+// angezeigt). Die Leertaste beendet den Satz. Danach wartet er wieder auf „Jarvis“.
+// Spricht man „Jarvis, wie ist das Wetter …“ in einem Zug, gehört der Teil nach „Jarvis“ dazu.
 const wakeOn = () => !config.wake || config.wake.enabled !== false;
-const isArmed = () => !wakeOn() || Date.now() < armedUntil;
-function arm(seconds) {
-  armedUntil = Date.now() + seconds * 1000;
-}
+const MAX_RECORD_MS = 30000;
+let recPrefix = '';
+let recTimer = 0;
 function idleLabel() {
-  if (!wakeOn()) return 'BEREIT';
-  return isArmed() ? 'JA? ICH HÖRE …' : 'SAG „JARVIS“ …';
+  return wakeOn() ? 'SAG „JARVIS“' : 'BEREIT';
 }
 // Liefert den Satz ohne Aktivierungswort, oder null wenn Jarvis nicht gemeint war
 function stripWakeWord(text) {
@@ -197,6 +199,69 @@ function stripWakeWord(text) {
   const m = text.match(re);
   if (!m) return null;
   return text.slice(m[0].length).trim();
+}
+// Kurzer, leiser Ton als Zeichen „ich höre zu“
+let beepCtx = null;
+function beep(freq = 880, ms = 120) {
+  try {
+    beepCtx = beepCtx || new AudioContext();
+    const o = beepCtx.createOscillator();
+    const g = beepCtx.createGain();
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, beepCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.08, beepCtx.currentTime + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, beepCtx.currentTime + ms / 1000);
+    o.connect(g).connect(beepCtx.destination);
+    o.start();
+    o.stop(beepCtx.currentTime + ms / 1000 + 0.02);
+  } catch {}
+}
+function startRecording(prefix = '') {
+  recPrefix = prefix;
+  mic.record();
+  document.body.classList.add('recording');
+  setLabel('● ICH HÖRE ZU … LEERTASTE = FERTIG', true);
+  beep(880);
+  clearTimeout(recTimer);
+  recTimer = setTimeout(() => mic.recording && finishRecording(), MAX_RECORD_MS);
+}
+function cancelRecording() {
+  clearTimeout(recTimer);
+  if (mic.recording) mic.takeRecording();
+  document.body.classList.remove('recording');
+  recPrefix = '';
+  setLabel(idleLabel(), true);
+}
+function finishRecording() {
+  clearTimeout(recTimer);
+  const audio = mic.takeRecording();
+  document.body.classList.remove('recording');
+  beep(620, 90);
+  const prefix = recPrefix;
+  recPrefix = '';
+  busy = busy.then(async () => {
+    setLabel('VERARBEITE …', true);
+    let text = '';
+    if (audio.length > 16000 * 0.3) {
+      const r = await api.transcribe(audio);
+      if (!r.ok) {
+        $('voice-text').textContent = `Fehler bei der Spracherkennung: ${r.error}`;
+        setLabel(idleLabel(), true);
+        return;
+      }
+      text = r.text || '';
+      // Wer nach der Leertaste noch einmal „Jarvis, …“ sagt: Aktivierungswort weglassen
+      const rest = stripWakeWord(text);
+      if (rest !== null) text = rest;
+    }
+    const question = `${prefix} ${text}`.trim();
+    if (!question || /^[\s.,!?…-]*$/.test(question)) {
+      setLabel(idleLabel(), true);
+      return;
+    }
+    await askJarvis(question);
+    setLabel(idleLabel(), true);
+  });
 }
 
 function setLabel(text, on = false) {
@@ -277,6 +342,20 @@ function handleUtterance(audio) {
     $('voice-text').textContent = 'Spracherkennung gibt es nur in der App.';
     return;
   }
+  if (wakeOn()) {
+    // Sofort weiter mitschneiden, falls das gerade „Jarvis, …“ war – sonst ginge der
+    // Anfang der Frage verloren, während die Erkennung läuft. Ist es nicht Jarvis, wird verworfen.
+    mic.record();
+    api.transcribe(audio).then((r) => {
+      const rest = r.ok && r.text ? stripWakeWord(r.text) : null;
+      if (rest === null) {
+        if (mic.recording && !document.body.classList.contains('recording')) mic.takeRecording();
+        return;
+      }
+      startRecordingKeep(rest);
+    });
+    return;
+  }
   busy = busy.then(async () => {
     setLabel('VERARBEITE …', true);
     const r = await api.transcribe(audio);
@@ -289,27 +368,18 @@ function handleUtterance(audio) {
       if (mic.active) setLabel('BEREIT', true);
       return;
     }
-    let question = r.text;
-    if (wakeOn()) {
-      const rest = stripWakeWord(question);
-      if (rest === null && !heardWhileArmed) {
-        // Nicht angesprochen: ignorieren
-        if (mic.active) setLabel(idleLabel(), true);
-        return;
-      }
-      if (rest !== null) question = rest;
-      if (!question || /^[\s.,!?…-]*$/.test(question)) {
-        // Nur „Jarvis“ gesagt: auf die eigentliche Frage warten
-        arm((config.wake && config.wake.followUpSeconds) || 8);
-        setLabel('JA? ICH HÖRE …', true);
-        return;
-      }
-    }
-    await askJarvis(question);
-    const follow = config.wake && config.wake.followUpSeconds;
-    if (wakeOn() && follow > 0) arm(follow);
+    await askJarvis(r.text);
     if (mic.active) setLabel(idleLabel(), true);
   });
+}
+// Wie startRecording, aber das schon Mitgeschnittene behalten
+function startRecordingKeep(prefix) {
+  recPrefix = prefix;
+  document.body.classList.add('recording');
+  setLabel('● ICH HÖRE ZU … LEERTASTE = FERTIG', true);
+  beep(880);
+  clearTimeout(recTimer);
+  recTimer = setTimeout(() => mic.recording && finishRecording(), MAX_RECORD_MS);
 }
 
 // ---------- Texteingabe (Enter) ----------
@@ -335,7 +405,7 @@ input.addEventListener('keydown', (e) => {
 });
 
 function idleWave() {
-  if (!mic.active) {
+  if (!mic.active || (wakeOn() && !document.body.classList.contains('recording'))) {
     idlePhase += 0.05;
     bars.forEach((b, i) => {
       b.style.transform = `scaleY(${0.12 + 0.1 * (1 + Math.sin(idlePhase + i * 0.45))})`;
@@ -345,15 +415,17 @@ function idleWave() {
 }
 let userSpeaking = false;
 async function toggleMic() {
+  if (wakeOn()) {
+    // Leertaste: Satz beenden – oder, wenn gerade nicht aufgenommen wird, ohne „Jarvis“ starten
+    if (document.body.classList.contains('recording')) return finishRecording();
+    if (speaking || thinking) return;
+    if (!mic.active) await startMic();
+    if (mic.active) startRecording();
+    return;
+  }
   // Spricht man gerade, beendet die Leertaste nur den Satz und schickt ihn sofort ab
   if (mic.active && userSpeaking) {
     mic.finishNow();
-    return;
-  }
-  // Mit Aktivierungswort: Leertaste heißt „ich spreche jetzt mit dir“ (ohne „Jarvis“ zu sagen)
-  if (mic.active && wakeOn()) {
-    arm(8);
-    setLabel('JA? ICH HÖRE …', true);
     return;
   }
   if (mic.active) {
@@ -361,10 +433,6 @@ async function toggleMic() {
     return;
   }
   await startMic();
-  if (wakeOn()) {
-    arm(8);
-    setLabel('JA? ICH HÖRE …', true);
-  }
 }
 function stopMic() {
   mic.stop();
@@ -385,7 +453,11 @@ async function startMic() {
 window.addEventListener('keydown', (e) => {
   if (e.repeat || e.target === input) return;
   if (e.key === 'Enter') { e.preventDefault(); openInput(); return; }
-  if (e.key === 'Escape' && api.stopSpeaking) { api.stopSpeaking(); return; }
+  if (e.key === 'Escape') {
+    if (document.body.classList.contains('recording')) cancelRecording();
+    else if (api.stopSpeaking) api.stopSpeaking();
+    return;
+  }
   if (e.key === 'd' || e.key === 'D') nextTheme();
   if (e.key === 'm' || e.key === 'M') { mic.active ? stopMic() : startMic(); return; }
   if (e.code === 'Space') {

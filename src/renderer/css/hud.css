@@ -111,3 +111,17 @@ body[data-theme='holo'] .panel { border-left: var(--edge); }
 @keyframes panelIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media (max-height: 820px) { #p-school, #p-system { display: none; } }
+
+/* Aufnahme läuft (nach „Jarvis“, bis zur Leertaste): deutlich sichtbar */
+body.recording .voice-label {
+  color: #ff5a6e;
+  text-shadow: 0 0 12px rgba(255, 90, 110, 0.8);
+  animation: rec-pulse 1.2s ease-in-out infinite;
+}
+body.recording .wave i {
+  background: #ff5a6e;
+  box-shadow: 0 0 8px rgba(255, 90, 110, 0.7);
+}
+@keyframes rec-pulse {
+  50% { opacity: 0.55; }
+}

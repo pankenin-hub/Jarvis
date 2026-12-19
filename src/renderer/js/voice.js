@@ -14,6 +14,8 @@ export function createMicMeter(onLevel, onUtterance, onSpeaking = () => {}) {
   let muted = false; // während Jarvis spricht: Mikrofon-Audio verwerfen
   let muteUntil = 0; // Nachhall-Pause nach dem Sprechen
   let drop = () => {};
+  // Aufnahme-Modus: alles mitschneiden, bis takeRecording() gerufen wird (Satzende per Leertaste)
+  let recording = null;
 
   async function start() {
     stream = await navigator.mediaDevices.getUserMedia({
@@ -81,6 +83,10 @@ export function createMicMeter(onLevel, onUtterance, onSpeaking = () => {}) {
     node.port.onmessage = (e) => {
       const frame = e.data;
       if (muted || performance.now() < muteUntil) return drop();
+      if (recording) {
+        recording.push(frame);
+        return;
+      }
       const ms = (frame.length / SAMPLE_RATE) * 1000;
       let s = 0;
       for (let i = 0; i < frame.length; i++) s += frame[i] * frame[i];
@@ -131,5 +137,20 @@ export function createMicMeter(onLevel, onUtterance, onSpeaking = () => {}) {
     else muteUntil = performance.now() + holdMs;
   }
 
-  return { start, stop, mute, finishNow: () => finish(), get active() { return !!stream; } };
+  // Aufnahme starten (z. B. nach „Jarvis“) – läuft, bis takeRecording() sie beendet
+  function record() {
+    drop();
+    recording = [];
+  }
+  function takeRecording() {
+    const chunks = recording || [];
+    recording = null;
+    const total = chunks.reduce((a, c) => a + c.length, 0);
+    const audio = new Float32Array(total);
+    let off = 0;
+    for (const c of chunks) { audio.set(c, off); off += c.length; }
+    return audio;
+  }
+
+  return { start, stop, mute, record, takeRecording, get recording() { return !!recording; }, finishNow: () => finish(), get active() { return !!stream; } };
 }
