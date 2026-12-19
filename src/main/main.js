@@ -138,6 +138,8 @@ app.whenReady().then(() => {
   require('./webbrowser').init(send);
 
   let previews = []; // offene Vorschaufenster { id, name }
+  // Von Hand (✕-Knopf) geschlossen: aus der Liste nehmen
+  ipcMain.on('ui:preview-closed', (_e, id) => { previews = previews.filter((p) => p.id !== id); });
   let speaker = null; // spricht die Antwort Satz für Satz, während Claude noch schreibt
   const brain = createBrain(config, {
     onDelta: (t) => {

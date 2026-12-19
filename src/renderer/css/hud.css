@@ -163,6 +163,11 @@ footer.keys {
   color: var(--accent);
 }
 .preview header .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+.preview header .p-close {
+  pointer-events: auto; margin-left: auto; flex: none; width: 40px; height: 34px; border-radius: 9px; cursor: pointer;
+  font-size: 16px; color: var(--text); background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.preview header .p-close:hover { border-color: var(--accent); }
 .preview header .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .preview header .file { display: none; margin-left: auto; font-weight: 400; letter-spacing: 0.02em; text-transform: none; opacity: 0.6; }
 .preview iframe { flex: 1; width: 100%; border: 0; background: #fff; border-radius: 0 0 12px 12px; }

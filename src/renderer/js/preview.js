@@ -33,7 +33,11 @@ export function showPreview({ id, name, kind, html, pages, file }) {
   el.className = `preview ${corner}${isPage ? ' a4' : ''}`;
   el.setAttribute('aria-label', `Vorschau: ${name}`);
   const head = document.createElement('header');
-  head.innerHTML = `<span class="dot"></span><span class="name"></span><span class="file"></span>`;
+  head.innerHTML = `<span class="dot"></span><span class="name"></span><span class="file"></span><button type="button" class="p-close" title="Schließen" aria-label="Schließen">✕</button>`;
+  head.querySelector('.p-close').addEventListener('click', () => {
+    closePreview(id);
+    window.jarvis && window.jarvis.previewClosed && window.jarvis.previewClosed(id);
+  });
   head.querySelector('.name').textContent = name;
   head.querySelector('.file').textContent = file || '';
   const frame = document.createElement('iframe');

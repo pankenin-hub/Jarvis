@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('jarvis', {
   onPins: (fn) => ipcRenderer.on('ui:pins', (_e, p) => fn(p)),
   onTheme: (fn) => ipcRenderer.on('ui:theme', (_e, t) => fn(t)),
   onPreview: (fn) => ipcRenderer.on('ui:preview', (_e, p) => fn(p)),
+  previewClosed: (id) => ipcRenderer.send('ui:preview-closed', id),
   onPreviewClose: (fn) => ipcRenderer.on('ui:preview-close', (_e, id) => fn(id)),
   onWebOpen: (fn) => ipcRenderer.on('web:open', (_e, p) => fn(p)),
   onWebSize: (fn) => ipcRenderer.on('web:size', (_e, m) => fn(m)),
