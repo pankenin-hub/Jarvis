@@ -119,7 +119,8 @@ async function find(config, query, kind = 'track') {
     const own = mine && mine.items.find((p) => p && p.name && p.name.toLowerCase().includes(q));
     if (own) return { uri: own.uri, name: own.name };
   }
-  const res = await api(config, `/search?type=${kind}&limit=1&market=from_token&q=${encodeURIComponent(query)}`);
+  const market = ((config.location && config.location.country) || 'DE').toUpperCase();
+  const res = await api(config, `/search?type=${kind}&limit=1&market=${market}&q=${encodeURIComponent(query)}`);
   const item = res && res[`${kind}s`] && res[`${kind}s`].items.filter(Boolean)[0];
   if (!item) return null;
   const by = item.artists ? ` von ${item.artists.map((a) => a.name).join(', ')}` : '';

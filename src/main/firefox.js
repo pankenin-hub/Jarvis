@@ -67,7 +67,15 @@ async function connect() {
     };
     ws = sock;
   });
-  await send('session.new', { capabilities: {} });
+  try {
+    await send('session.new', { capabilities: {} });
+  } catch (err) {
+    ws.close();
+    ws = null;
+    if (/maximum number of active sessions/i.test(err.message))
+      throw new Error('Firefox ist noch mit einer alten Fernsteuerung verbunden. Bitte Firefox einmal schließen, dann öffne ich es neu.');
+    throw err;
+  }
 }
 
 // Firefox (falls nötig) starten, verbinden, Fenster platzieren
@@ -90,10 +98,18 @@ async function ensure() {
 }
 
 // KDE/KWin: Firefox rechts oben platzieren und nach vorne holen
+// PID des fernsteuerbaren Firefox (nur dieses Fenster wird verschoben, nie ein anderes Firefox)
+async function remotePid() {
+  const out = (await sh('pgrep', ['-o', '-f', `firefox.*--remote-debugging-port[ =]${PORT}`])).trim();
+  return Number(out.split('\n')[0]) || 0;
+}
+
 async function placeWindow() {
+  const pid = await remotePid();
+  if (!pid) return;
   const script = `
     for (const w of workspace.windowList()) {
-      if (String(w.resourceClass).toLowerCase() === 'firefox' && w.normalWindow) {
+      if (w.pid === ${pid} && w.normalWindow) {
         const a = workspace.clientArea(KWin.MaximizeArea, w);
         w.setMaximize(false, false);
         w.frameGeometry = { x: a.x + Math.round(a.width / 3), y: a.y, width: Math.round(a.width * 2 / 3), height: Math.round(a.height * 2 / 3) };
@@ -141,7 +157,7 @@ async function click(n, confirmed) {
   const label = await evaluate(`(() => { const el = document.querySelector('[data-jarvis="${Number(n)}"]'); if (!el) return null; return (el.getAttribute('aria-label') || el.innerText || el.value || el.title || '').trim().slice(0, 80) + ' ' + (el.type === 'submit' ? 'submit' : ''); })()`);
   if (label === null) throw new Error('Element nicht gefunden – Seite bitte neu lesen');
   if (RISKY.test(label) && !confirmed) {
-    throw new Error(`„${label.trim()}“ könnte etwas Verbindliches auslösen (Kauf, Absenden, Anmelden). Frag $Eric zuerst und klicke erst nach klarer Zustimmung mit confirmed=true.`);
+    throw new Error(`„${label.trim()}“ könnte etwas Verbindliches auslösen (Kauf, Absenden, Anmelden). Frag Eric zuerst und klicke erst nach klarer Zustimmung mit confirmed=true.`);
   }
   await evaluate(`(() => { const el = document.querySelector('[data-jarvis="${Number(n)}"]'); el.scrollIntoView({block:'center'}); el.click(); return 'ok'; })()`);
   await new Promise((r2) => setTimeout(r2, 1200));
@@ -185,4 +201,13 @@ async function back() {
   return read();
 }
 
-module.exports = { open, read, click, type, scroll, back, placeWindow };
+// Beim Beenden von Jarvis die Fernsteuerung sauber abmelden (Firefox erlaubt nur eine)
+function stop() {
+  if (!ws || ws.readyState !== 1) return;
+  try {
+    ws.send(JSON.stringify({ id: nextId++, method: 'session.end', params: {} }));
+    ws.close();
+  } catch {}
+}
+
+module.exports = { open, read, click, type, scroll, back, placeWindow, stop };

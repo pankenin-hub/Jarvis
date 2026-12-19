@@ -174,5 +174,6 @@ app.on('will-quit', () => {
   globalShortcut.unregisterAll();
   tts.stop();
   require('./agent').stopAll();
+  require('./firefox').stop();
 });
 app.on('window-all-closed', () => app.quit());
