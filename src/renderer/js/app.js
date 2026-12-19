@@ -249,7 +249,8 @@ const mic = createMicMeter(
 // Ablauf: Jarvis lauscht still nur auf „Jarvis“. Hört er es, beginnt die Aufnahme (deutlich
 // angezeigt). Die Leertaste beendet den Satz. Danach wartet er wieder auf „Jarvis“.
 // Spricht man „Jarvis, wie ist das Wetter …“ in einem Zug, gehört der Teil nach „Jarvis“ dazu.
-const wakeOn = () => !config.wake || config.wake.enabled !== false;
+// Aktivierungswort nur, wenn ausdrücklich eingeschaltet (fehlt die Angabe: nur Leertaste)
+const wakeOn = () => !!(config.wake && config.wake.enabled === true);
 const MAX_RECORD_MS = 30000;
 let recPrefix = '';
 let recTimer = 0;

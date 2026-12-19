@@ -77,7 +77,15 @@ app.whenReady().then(() => {
     refreshSeconds: config.refreshSeconds,
     theme: config.theme,
     school: config.school,
+    wake: config.wake, // ohne das lief die Oberfläche fälschlich im Aktivierungswort-Modus
+    ui: config.ui,
   }));
+
+  // Webseiten im eingebauten Browser bekommen weder Mikrofon noch Kamera, Standort o. Ä.
+  const webSession = session.fromPartition('persist:jarvis-web');
+  const WEB_OK = new Set(['fullscreen', 'clipboard-sanitized-write']);
+  webSession.setPermissionRequestHandler((_wc, permission, cb) => cb(WEB_OK.has(permission)));
+  webSession.setPermissionCheckHandler((_wc, permission) => WEB_OK.has(permission));
 
   // Mikrofon erlauben (für die Sprachwelle und später die Spracheingabe)
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => {
