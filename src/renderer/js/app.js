@@ -481,16 +481,27 @@ input.addEventListener('keydown', (e) => {
 });
 
 let lastWave = 0;
+let idleStatic = false;
 function idleWave(now = 0) {
   // Ruhe-Welle nur 20-mal pro Sekunde bewegen (spart Grafikleistung)
   if (now - lastWave < 48) return requestAnimationFrame(idleWave);
   lastWave = now;
   if (!mic.active || (wakeOn() && !document.body.classList.contains('recording'))) {
-    idlePhase += 0.05;
-    bars.forEach((b, i) => {
-      b.style.transform = `scaleY(${0.12 + 0.1 * (1 + Math.sin(idlePhase + i * 0.45))})`;
-    });
-  }
+    // Im Ruhezustand steht die Welle still (einmal setzen, dann nichts mehr neu zeichnen);
+    // nur während Jarvis spricht bewegt sie sich sanft
+    if (speaking || thinking) {
+      idlePhase += 0.05;
+      idleStatic = false;
+      bars.forEach((b, i) => {
+        b.style.transform = `scaleY(${0.12 + 0.1 * (1 + Math.sin(idlePhase + i * 0.45))})`;
+      });
+    } else if (!idleStatic) {
+      idleStatic = true;
+      bars.forEach((b, i) => {
+        b.style.transform = `scaleY(${0.12 + 0.1 * (1 + Math.sin(i * 0.45))})`;
+      });
+    }
+  } else idleStatic = false;
   requestAnimationFrame(idleWave);
 }
 let userSpeaking = false;
