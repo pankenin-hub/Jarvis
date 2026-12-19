@@ -286,7 +286,8 @@ body[data-theme='holo'] .panel { border-left: var(--edge); }
 /* ---------- Uhr + Wetter nebeneinander ----------
    Das Wetter ragt oben über die Spalte hinaus Richtung Mitte. Es liegt in derselben schrägen Ebene
    wie der Kalender (Drehachse = Spaltenmitte, setzt app.js), ragt also einfach weiter nach hinten. */
-.top-row { --wx: clamp(140px, 14vw, 280px); display: flex; align-items: stretch; gap: 14px; width: calc(100% + var(--wx)); }
+.top-row { --wx: clamp(140px, 14vw, 280px); display: flex; align-items: stretch; gap: 14px; width: calc(100% + var(--wx));
+  perspective: 1100px; /* wie .col; Fluchtpunkt setzt app.js auf die Spaltenmitte */ }
 .top-row .clock { flex: 0 0 auto; }
 .top-row .clock .time { font-size: 52px; }
 .weather-mini { flex: 1 1 auto; min-width: 0; padding: 10px 14px; display: flex; align-items: center; gap: 14px; }

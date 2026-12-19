@@ -75,6 +75,9 @@ function alignWeather() {
   const panel = $('p-weather');
   const col = panel.closest('.col');
   if (!col) return;
+  // Perspektive wirkt nur auf direkte Kinder: die Zeile bekommt dieselbe wie die Spalte
+  const row = panel.parentElement;
+  row.style.perspectiveOrigin = `${col.clientWidth / 2 - row.offsetLeft}px ${col.clientHeight / 2 - row.offsetTop}px`;
   panel.style.transformOrigin = `${col.clientWidth / 2 - panel.offsetLeft}px 50%`;
 }
 window.addEventListener('resize', alignWeather);
