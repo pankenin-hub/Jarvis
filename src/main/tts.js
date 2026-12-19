@@ -77,24 +77,21 @@ function piperModel(v) {
   return fs.existsSync(model) && fs.existsSync(bin) ? { bin, model } : null;
 }
 
-// Microsoft-Onlinestimmen über das Programm edge-tts (braucht Internet).
+// Microsoft-Onlinestimmen über edge-tts (braucht Internet).
 // Klappt es nicht (z. B. offline), springt Piper ein.
-const EDGE_BIN = path.join(os.homedir(), '.local', 'share', 'jarvis', 'tts-test', 'bin', 'edge-tts');
+// scripts/edge-stream.py liefert das Audio Stück für Stück, damit der erste Ton schnell kommt.
+const EDGE_PY = path.join(os.homedir(), '.local', 'share', 'jarvis', 'tts-test', 'bin', 'python');
+const EDGE_SCRIPT = path.join(__dirname, '..', '..', 'scripts', 'edge-stream.py');
 function edgeCommand(v) {
-  const bin = v.edgeCommand || EDGE_BIN;
-  return fs.existsSync(bin) && HAS_FFMPEG ? bin : null;
+  const py = v.edgePython || EDGE_PY;
+  return fs.existsSync(py) && (HAS_FFPLAY || HAS_FFMPEG) ? py : null;
 }
 function edgeArgs(v, text) {
-  return [
-    '--voice', v.edgeVoice || 'de-DE-ConradNeural',
-    `--rate=${v.edgeRate || '+0%'}`,
-    `--pitch=${v.edgePitch || '+0Hz'}`,
-    '--text', text,
-  ];
+  return [EDGE_SCRIPT, v.edgeVoice || 'de-DE-ConradNeural', v.edgeRate || '+0%', v.edgePitch || '+0Hz', text];
 }
-async function synthesizeEdge(v, bin, text, base) {
+async function synthesizeEdge(v, py, text, base) {
   const mp3 = `${base}.mp3`;
-  await run(bin, [...edgeArgs(v, text), '--write-media', mp3]);
+  await run(py, [...edgeArgs(v, text), mp3]);
   if (HAS_FFPLAY) return mp3; // ffplay spielt mp3 direkt ab
   const wav = `${base}.wav`;
   await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', mp3, wav]);
@@ -106,7 +103,7 @@ async function synthesizeEdge(v, bin, text, base) {
 function streamEdge(v, bin, text) {
   return new Promise((resolve, reject) => {
     const src = spawn(bin, edgeArgs(v, text), { stdio: ['ignore', 'pipe', 'pipe'] });
-    const out = spawn('ffplay', [...FFPLAY_ARGS, '-i', 'pipe:0'], { stdio: ['pipe', 'ignore', 'pipe'] });
+    const out = spawn('ffplay', [...FFPLAY_ARGS, '-fflags', 'nobuffer', '-probesize', '4096', '-i', 'pipe:0'], { stdio: ['pipe', 'ignore', 'pipe'] });
     current.add(src);
     current.add(out);
     let err = '';
