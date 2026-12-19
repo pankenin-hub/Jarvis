@@ -15,10 +15,20 @@ const MS = path.join(process.cwd(), 'node_modules', '.bin', 'mapshaper');
 try {
   fs.mkdirSync(OUT, { recursive: true });
   console.log('Lade', URL);
-  const res = await fetch(URL);
-  if (!res.ok) throw new Error(`Download fehlgeschlagen: HTTP ${res.status}`);
   const zip = path.join(TMP, 'vg250.zip');
-  fs.writeFileSync(zip, Buffer.from(await res.arrayBuffer()));
+  // Der Server bricht große Downloads manchmal ab: bis zu dreimal versuchen
+  for (let i = 1; ; i++) {
+    try {
+      const res = await fetch(URL);
+      if (!res.ok) throw new Error(`Download fehlgeschlagen: HTTP ${res.status}`);
+      fs.writeFileSync(zip, Buffer.from(await res.arrayBuffer()));
+      break;
+    } catch (err) {
+      if (i >= 3) throw err;
+      console.log(`Download abgebrochen (${err.message}), neuer Versuch …`);
+      await new Promise((r) => setTimeout(r, 3000 * i));
+    }
+  }
   console.log('Entpacke …');
   execFileSync('python3', ['-m', 'zipfile', '-e', zip, TMP]);
   const find = (name) => {

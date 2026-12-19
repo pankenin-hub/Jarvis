@@ -69,8 +69,15 @@ function resolve(level, region, within) {
     const hit = geoms.find((g) => featureId(g) === r || g.properties?.ags === r);
     if (hit) return { id: featureId(hit) };
   }
-  let ids = [...(index.get(norm(r)) || [])];
-  if (ids.length > 1 && within) ids = ids.filter((id) => id.startsWith(within));
+  const key = norm(r);
+  let ids = [...(index.get(key) || [])];
+  // Kein exakter Treffer: Namen, die so anfangen (z. B. „Neustadt“ → „Neustadt an der Weinstraße“)
+  if (!ids.length && key.length >= 4) {
+    const set = new Set();
+    for (const [k, v] of index) if (k.startsWith(key + ' ')) v.forEach((id) => set.add(id));
+    ids = [...set];
+  }
+  if (within) ids = ids.filter((id) => id.startsWith(within) || ['welt', 'europa'].includes(level));
   if (ids.length === 1) return { id: ids[0] };
   if (ids.length > 1) return { ambiguous: ids.slice(0, 6).map((id) => `${geoms.find((g) => featureId(g) === id).properties.name} (${id})`) };
   return null;
