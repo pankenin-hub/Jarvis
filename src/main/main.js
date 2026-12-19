@@ -76,6 +76,7 @@ app.whenReady().then(() => {
   const win = createWindow();
   const send = (ch, ...args) => !win.isDestroyed() && win.webContents.send(ch, ...args);
 
+  let previews = []; // offene Vorschaufenster { id, name }
   let speaker = null; // spricht die Antwort Satz für Satz, während Claude noch schreibt
   const brain = createBrain(config, {
     onDelta: (t) => {
@@ -84,6 +85,20 @@ app.whenReady().then(() => {
     },
     onTool: (name, input) => send('brain:tool', name, input),
     onTheme: (theme) => send('ui:theme', theme),
+    onPreview: (p) => {
+      const id = `p${Date.now()}`;
+      previews.push({ id, name: p.name });
+      send('ui:preview', { id, ...p });
+    },
+    closePreview: (name) => {
+      const q = String(name).toLowerCase();
+      const hit = q === 'alle' || q === 'all' ? previews.slice() : previews.filter((p) => p.name.toLowerCase().includes(q) || q.includes(p.name.toLowerCase()));
+      // Kein Treffer nach Name: das neueste Fenster schließen, wenn nur eins offen ist
+      const list = hit.length ? hit : previews.length === 1 ? previews.slice() : [];
+      list.forEach((p) => send('ui:preview-close', p.id));
+      previews = previews.filter((p) => !list.includes(p));
+      return list.map((p) => p.name);
+    },
   });
   let asking = Promise.resolve();
   ipcMain.handle('brain:ask', (_e, text) => {

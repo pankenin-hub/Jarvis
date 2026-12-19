@@ -4,11 +4,12 @@
 const Anthropic = require('@anthropic-ai/sdk');
 const { shell } = require('electron');
 const sources = require('./sources');
+const files = require('./files');
 
 const MODEL_DEFAULT = 'claude-opus-5-5';
 const IDLE_RESET_MS = 10 * 60 * 1000; // nach 10 Minuten Pause beginnt ein neues Gespräch
 const MAX_MESSAGES = 40; // sehr lange Gespräche ebenfalls neu beginnen
-const MAX_TOOL_ROUNDS = 6;
+const MAX_TOOL_ROUNDS = 10;
 
 const SYSTEM_PROMPT = `Du bist J.A.R.V.I.S., der persönliche digitale Assistent von {NAME}. Du läufst auf dem Laptop von {NAME} als Vollbild-HUD und wirst per Sprache bedient.
 
@@ -22,7 +23,12 @@ Was du weißt und kannst:
 - Für Wetter, Bitcoin-Kurs, Nachrichten und Termine nutzt du das Werkzeug get_dashboard statt zu raten.
 - Für aktuelle Fakten oder Recherche nutzt du die Websuche.
 - {NAME} geht zur Schule. Bei Schulfragen erklärst du verständlich und Schritt für Schritt, stellst gern eine Rückfrage zum Verständnis und bietest bei Bedarf ein passendes Erklärvideo an (Werkzeug show_video).
-- Du kannst Webseiten öffnen und das Design des HUD wechseln. Programme starten oder Dateien ändern kannst du noch nicht; sag das ehrlich, wenn danach gefragt wird.`;
+- Du kannst Webseiten öffnen und das Design des HUD wechseln.
+- Dateien: Du hast zwei Ordner. „Jarvis“ ist dein eigener Arbeitsordner, „Vault“ enthält die Schulunterlagen von {NAME}. Du darfst dort alles lesen (list_files, search_files, read_file) und neue Dateien anlegen (create_pdf für Arbeitsblätter und Dokumente, create_note für kurze Textnotizen). Löschen und Überschreiben kannst und darfst du nicht. Neue Dateien legst du standardmäßig im Ordner Jarvis ab, sinnvoll nach Fach sortiert (z. B. Jarvis/Mathe). Im Vault nur, wenn {NAME} das ausdrücklich möchte.
+- Für ein Arbeitsblatt schaust du zuerst in den Vault, was zum Thema an Unterlagen da ist, und richtest dich nach Stoff und Niveau dort. Das Blatt bekommt eine Kopfzeile mit Name, Datum und Fach, klare nummerierte Aufgaben mit Platz zum Schreiben und auf einer eigenen Seite die Lösungen, falls nicht anders gewünscht.
+- Ergebnisse wie ein neues Arbeitsblatt erscheinen automatisch in einem schwebenden Vorschaufenster in einer Bildschirmecke. Sagt {NAME}, dass ein Fenster zu kann, schließt du es mit close_preview.
+- Meldet ein Werkzeug, dass ein Limit erreicht ist, hörst du sofort auf und sagst es {NAME}.
+- Programme starten kannst du noch nicht; sag das ehrlich, wenn danach gefragt wird.`;
 
 // ---------- Werkzeuge ----------
 const TOOLS = [
@@ -74,6 +80,74 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'close_preview',
+    description: 'Schließt ein schwebendes Vorschaufenster im HUD (z. B. nach „Kahoot kann zu“ oder „mach das Arbeitsblatt zu“). name = Name/Titel des Fensters oder "alle".',
+    input_schema: {
+      type: 'object',
+      properties: { name: { type: 'string' } },
+      required: ['name'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'list_files',
+    description: 'Zeigt den Inhalt eines Ordners. Pfade beginnen mit "Jarvis" (eigener Arbeitsordner) oder "Vault" (Schulunterlagen), z. B. "Vault/Mathe".',
+    input_schema: {
+      type: 'object',
+      properties: { path: { type: 'string', description: 'Ordner, z. B. "Vault" oder "Jarvis/Mathe"' } },
+      required: ['path'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'search_files',
+    description: 'Sucht in Jarvis und Vault nach Datei- und Ordnernamen, die den Suchbegriff enthalten.',
+    input_schema: {
+      type: 'object',
+      properties: { query: { type: 'string', description: 'Teil des Namens, z. B. "Photosynthese"' } },
+      required: ['query'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'read_file',
+    description: 'Liest eine Textdatei (z. B. Markdown-Notizen) aus Jarvis oder Vault.',
+    input_schema: {
+      type: 'object',
+      properties: { path: { type: 'string', description: 'z. B. "Vault/Bio/Zelle.md"' } },
+      required: ['path'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'create_pdf',
+    description:
+      'Legt ein neues PDF an (Arbeitsblatt, Zusammenfassung, Lernzettel). Inhalt als einfaches HTML (h1, h2, h3, p, ul, ol, li, table, strong, em, br). Nützliche Klassen: <div class="kopf"> für die Kopfzeile, <div class="aufgabe"> je Aufgabe, <div class="linie"></div> für eine Schreiblinie, <div style="page-break-before:always"> für eine neue Seite. Keine Bilder von außen, kein JavaScript. Bestehende Dateien werden nie überschrieben.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Ziel, z. B. "Jarvis/Mathe/Arbeitsblatt Bruchrechnung.pdf"' },
+        title: { type: 'string', description: 'Titel des Dokuments' },
+        html: { type: 'string', description: 'Inhalt als HTML (nur der Body)' },
+      },
+      required: ['path', 'title', 'html'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'create_note',
+    description: 'Legt eine neue Text- oder Markdown-Datei an (z. B. Notiz, Vokabelliste). Bestehende Dateien werden nie überschrieben.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Ziel mit Endung .md oder .txt, z. B. "Jarvis/Englisch/Vokabeln Unit 3.md"' },
+        text: { type: 'string' },
+      },
+      required: ['path', 'text'],
+      additionalProperties: false,
+    },
+  },
 ].map((t) => ({ ...t, eager_input_streaming: true }));
 
 const SERVER_TOOLS = [{ type: 'web_search_20260318', name: 'web_search', max_uses: 3 }];
@@ -90,6 +164,17 @@ function validate(name, input) {
       return typeof input.url === 'string' && /^https?:\/\//i.test(input.url) ? null : 'url muss mit http(s):// beginnen';
     case 'set_theme':
       return ['plasma', 'holo'].includes(input.theme) ? null : 'theme ungültig';
+    case 'close_preview':
+      return typeof input.name === 'string' && input.name.trim() ? null : 'name fehlt';
+    case 'list_files':
+    case 'read_file':
+      return typeof input.path === 'string' && input.path.trim() ? null : 'path fehlt';
+    case 'search_files':
+      return typeof input.query === 'string' && input.query.trim() ? null : 'query fehlt';
+    case 'create_pdf':
+      return typeof input.path === 'string' && typeof input.title === 'string' && typeof input.html === 'string' && input.html.trim() ? null : 'path, title und html nötig';
+    case 'create_note':
+      return typeof input.path === 'string' && /\.(md|txt)$/i.test(input.path) && typeof input.text === 'string' ? null : 'path (.md/.txt) und text nötig';
     default:
       return 'unbekanntes Werkzeug';
   }
@@ -116,6 +201,32 @@ async function runTool(name, input, ctx) {
     case 'set_theme':
       ctx.onTheme(input.theme);
       return { content: `Design ist jetzt ${input.theme}.` };
+  }
+  if (name === 'close_preview') {
+    const closed = ctx.closePreview ? ctx.closePreview(input.name) : [];
+    return { content: closed.length ? `Geschlossen: ${closed.join(', ')}` : 'Kein passendes Fenster offen.' };
+  }
+  // Dateiwerkzeuge: Fehler (z. B. Limits) als Werkzeug-Fehler zurückgeben
+  try {
+    switch (name) {
+      case 'list_files':
+        return { content: JSON.stringify(files.list(ctx.config, input.path)) };
+      case 'search_files':
+        return { content: JSON.stringify(files.search(ctx.config, input.query)) };
+      case 'read_file':
+        return { content: JSON.stringify(files.read(ctx.config, input.path)) };
+      case 'create_pdf': {
+        const rel = await files.createPdf(ctx.config, input.path, input.title, input.html);
+        if (ctx.onPreview) ctx.onPreview({ name: input.title, kind: 'page', html: input.html, file: rel });
+        return { content: `PDF angelegt: ${rel}` };
+      }
+      case 'create_note': {
+        const rel = files.createFile(ctx.config, input.path, input.text);
+        return { content: `Datei angelegt: ${rel}` };
+      }
+    }
+  } catch (err) {
+    return { content: `Fehler: ${err.message}`, is_error: true };
   }
   return { content: 'Unbekanntes Werkzeug', is_error: true };
 }
@@ -182,7 +293,7 @@ function createBrain(config, hooks) {
         hooks.onTool(block.name, block.input);
         let r;
         try {
-          r = await runTool(block.name, block.input, { config, onTheme: hooks.onTheme });
+          r = await runTool(block.name, block.input, { config, onTheme: hooks.onTheme, onPreview: hooks.onPreview, closePreview: hooks.closePreview });
         } catch (e) {
           r = { content: `Fehler: ${e.message}`, is_error: true };
         }

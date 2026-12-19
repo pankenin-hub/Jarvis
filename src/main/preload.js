@@ -18,5 +18,7 @@ contextBridge.exposeInMainWorld('jarvis', {
   onDelta: (fn) => ipcRenderer.on('brain:delta', (_e, t) => fn(t)),
   onTool: (fn) => ipcRenderer.on('brain:tool', (_e, name, input) => fn(name, input)),
   onTheme: (fn) => ipcRenderer.on('ui:theme', (_e, t) => fn(t)),
+  onPreview: (fn) => ipcRenderer.on('ui:preview', (_e, p) => fn(p)),
+  onPreviewClose: (fn) => ipcRenderer.on('ui:preview-close', (_e, id) => fn(id)),
   onSpeaking: (fn) => ipcRenderer.on('tts:state', (_e, on) => fn(on)),
 });

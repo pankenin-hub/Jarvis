@@ -132,3 +132,50 @@ body.recording .wave i {
 footer.keys {
   display: none !important;
 }
+
+/* ---------- Schwebende 3D-Vorschaufenster ---------- */
+.preview {
+  position: fixed;
+  z-index: 20;
+  width: min(30vw, 520px);
+  height: min(58vh, 640px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  overflow: hidden;
+  pointer-events: none; /* nur ansehen */
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04));
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06) inset, 0 0 28px color-mix(in srgb, var(--accent) 45%, transparent), 0 30px 60px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(14px) saturate(1.2);
+  opacity: 0;
+  transition: opacity 0.5s ease, transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform-style: preserve-3d;
+}
+.preview header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font: 600 13px/1.2 'Rajdhani', sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.preview header .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+.preview header .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.preview header .file { display: none; margin-left: auto; font-weight: 400; letter-spacing: 0.02em; text-transform: none; opacity: 0.6; }
+.preview iframe { flex: 1; width: 100%; border: 0; background: #fff; border-radius: 0 0 12px 12px; }
+.preview.bottom-right { right: 3vw; bottom: 5vh; transform: perspective(1200px) rotateY(-14deg) rotateX(4deg) translateZ(-40px) translateY(30px); }
+.preview.bottom-left { left: 3vw; bottom: 5vh; transform: perspective(1200px) rotateY(14deg) rotateX(4deg) translateZ(-40px) translateY(30px); }
+.preview.top-right { right: 3vw; top: 9vh; transform: perspective(1200px) rotateY(-14deg) rotateX(-4deg) translateZ(-40px) translateY(-30px); }
+.preview.top-left { left: 3vw; top: 9vh; transform: perspective(1200px) rotateY(14deg) rotateX(-4deg) translateZ(-40px) translateY(-30px); }
+.preview.in { opacity: 1; animation: preview-float 6s ease-in-out infinite; }
+.preview.bottom-right.in, .preview.top-right.in { --ry: -12deg; }
+.preview.bottom-left.in, .preview.top-left.in { --ry: 12deg; }
+@keyframes preview-float {
+  0%, 100% { transform: perspective(1200px) rotateY(var(--ry)) rotateX(2deg) translateY(0); }
+  50% { transform: perspective(1200px) rotateY(calc(var(--ry) * 0.8)) rotateX(1deg) translateY(-8px); }
+}
+.preview.out { opacity: 0; animation: none; }
+@media (prefers-reduced-motion: reduce) { .preview.in { animation: none; transform: perspective(1200px) rotateY(var(--ry)); } }

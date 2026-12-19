@@ -1,6 +1,7 @@
 // Jarvis HUD – Oberfläche: Uhr, Panels, Design-Umschalter, Mikrofon.
 import { createScene } from './scene.js';
 import { createMicMeter } from './voice.js';
+import { showPreview, closePreview } from './preview.js';
 import { DEMO } from './demo.js';
 import { weatherInfo } from './weather-codes.js';
 
@@ -333,6 +334,10 @@ if (api.onDelta) {
     setLabel(labels[name] || 'ARBEITE …', true);
   });
   api.onTheme((t) => applyTheme(t));
+  if (api.onPreview) {
+    api.onPreview((p) => showPreview(p));
+    api.onPreviewClose((id) => closePreview(id));
+  }
   api.onSpeaking((on) => {
     speaking = on;
     // Fällt man Jarvis per Leertaste ins Wort, sofort zuhören (keine Nachhall-Pause)
