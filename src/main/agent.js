@@ -12,6 +12,25 @@ const path = require('path');
 
 const TIMEOUT_MS = 4 * 60 * 1000;
 
+// Erlaubte Werkzeuge (alles andere lehnt Claude Code im -p-Modus automatisch ab).
+// Lesen und Entwürfe sind immer erlaubt; Senden nur nach Erics Bestätigung; Löschen/Teilen nie.
+const G = 'mcp__claude_ai_Gmail__';
+const D = 'mcp__claude_ai_Google_Drive__';
+const ALLOW_ALWAYS = [
+  'ToolSearch',
+  ...['search_threads', 'get_thread', 'get_message', 'list_drafts', 'get_draft', 'list_labels', 'create_draft', 'update_draft'].map((t) => G + t),
+  ...['search_files', 'read_file_content', 'get_file_metadata', 'list_recent_files', 'download_file_content', 'create_file', 'copy_file'].map((t) => D + t),
+  'mcp__claude_ai_Google_Docs__read_doc',
+  'mcp__claude_ai_Canva',
+  'mcp__claude_ai_Kahoot',
+];
+const ALLOW_SEND = ['send_message', 'reply', 'forward'].map((t) => G + t);
+const DENY = [
+  ...['trash_thread', 'trash_message', 'delete_draft', 'delete_label', 'mark_message_spam', 'mark_thread_spam'].map((t) => G + t),
+  D + 'trash_file',
+  D + 'share_file',
+];
+
 function claudeBin(config) {
   const candidates = [
     config.agent && config.agent.command,
@@ -24,6 +43,7 @@ function claudeBin(config) {
 
 const RULES = `Du arbeitest im Hintergrund für J.A.R.V.I.S., den Sprachassistenten von {NAME}. Erledige die Aufgabe mit den verfügbaren Connectors (z. B. Gmail, Canva, Kahoot, Google Drive).
 Regeln:
+- Die Connector-Werkzeuge musst du zuerst mit ToolSearch laden (z. B. „select:mcp__claude_ai_Gmail__search_threads“ oder eine Stichwortsuche wie „gmail search“).
 - E-Mails: NIEMALS senden, außer die Aufgabe enthält ausdrücklich „BESTÄTIGT: senden“. Ohne diese Bestätigung erstellst du höchstens einen Entwurf bzw. formulierst die Mail und gibst Empfänger, Betreff und Text zurück, damit {NAME} sie bestätigen kann.
 - Nichts löschen, nichts teilen oder veröffentlichen, keine Käufe, ohne dass die Aufgabe das ausdrücklich verlangt.
 - Antworte am Ende AUSSCHLIESSLICH mit einem JSON-Objekt (ohne Markdown-Codeblock) in dieser Form:
@@ -46,9 +66,9 @@ function runTask(config, task, { confirmedSend = false, onProgress = () => {} } 
     '-p', prompt,
     '--output-format', 'stream-json',
     '--verbose',
-    // Keine eingebauten Werkzeuge (kein Terminal, keine Dateien) – nur die Connectors
-    '--tools', '',
-    '--permission-mode', 'bypassPermissions',
+    // Nur ausdrücklich erlaubte Werkzeuge; Terminal, Dateien usw. bleiben gesperrt
+    '--allowedTools', [...ALLOW_ALWAYS, ...(confirmedSend ? ALLOW_SEND : [])].join(','),
+    '--disallowedTools', DENY.join(','),
     '--append-system-prompt', RULES.replaceAll('{NAME}', config.name || 'Eric'),
   ];
   if (config.agent && config.agent.model) args.push('--model', config.agent.model);
