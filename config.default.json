@@ -13,7 +13,8 @@
     "bitcoin": 60,
     "news": 600,
     "calendar": 600,
-    "system": 3
+    "system": 3,
+    "spotify": 2
   },
   "news": {
     "maxItems": 8,
@@ -81,5 +82,8 @@
   "agent": {
     "command": null,
     "model": null
+  },
+  "spotify": {
+    "clientId": ""
   }
 }

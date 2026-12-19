@@ -83,6 +83,21 @@ async function loadBitcoin() {
   $('btc-line').setAttribute('points', pts.join(' '));
 }
 
+// ---------- Spotify (nur sichtbar, wenn Musik läuft) ----------
+async function loadSpotify() {
+  if (!api.spotify) return;
+  const r = await api.spotify();
+  const d = r.ok ? r.data : null;
+  const show = !!(d && d.running && d.playing);
+  $('p-spotify').hidden = !show;
+  if (!show) return;
+  $('sp-title').textContent = d.title;
+  $('sp-artist').textContent = d.artist;
+  $('sp-ctx').textContent = (d.context || d.album || '').toUpperCase();
+  if (d.artData) $('sp-art').src = d.artData;
+  else $('sp-art').removeAttribute('src');
+}
+
 // ---------- Nachrichten ----------
 let newsItems = [];
 let newsHot = 0;
@@ -490,6 +505,7 @@ async function every(fn, seconds) {
   every(loadNews, rs.news || 600);
   every(loadCalendar, rs.calendar || 600);
   every(loadSystem, rs.system || 3);
+  every(loadSpotify, rs.spotify || 2);
   // Mit Aktivierungswort hört Jarvis von Anfang an zu
   if (wakeOn() && api.transcribe) startMic();
   // Jede 8 Sekunden die nächste Schlagzeile hervorheben

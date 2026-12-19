@@ -8,6 +8,8 @@ const { loadConfig } = require('./config');
 const sources = require('./sources');
 const stt = require('./stt');
 const tts = require('./tts');
+const spotify = require('./spotify');
+const spotifyWeb = require('./spotify-web');
 const { createBrain, describeError } = require('./brain');
 
 // GPU-Beschleunigung auch dann erzwingen, wenn Chromium den Treiber sonst sperren würde
@@ -59,6 +61,27 @@ app.whenReady().then(() => {
   ipcMain.handle('data:news', () => sources.news(config));
   ipcMain.handle('data:calendar', () => sources.calendar(config));
   ipcMain.handle('data:system', () => sources.system());
+  // Spotify-Widget: was läuft gerade (Cover als data:-URL, weil das HUD keine fremden Bilder lädt)
+  const artCache = new Map();
+  let ctxName = { uri: '', name: null, at: 0 };
+  ipcMain.handle('data:spotify', async () => {
+    const st = await spotify.status();
+    if (!st.running || !st.playing) return { ok: true, data: st };
+    if (st.art && !artCache.has(st.art)) {
+      try {
+        const r = await fetch(st.art);
+        artCache.set(st.art, `data:${r.headers.get('content-type') || 'image/jpeg'};base64,${Buffer.from(await r.arrayBuffer()).toString('base64')}`);
+        if (artCache.size > 20) artCache.delete(artCache.keys().next().value);
+      } catch {
+        artCache.set(st.art, null);
+      }
+    }
+    // Playlist-Name nur mit eingerichteter Spotify-Anmeldung, höchstens alle 20 s abfragen
+    if (spotifyWeb.configured(config) && spotifyWeb.hasToken() && (ctxName.uri !== st.uri || Date.now() - ctxName.at > 20000)) {
+      ctxName = { uri: st.uri, name: await spotifyWeb.contextName(config).catch(() => null), at: Date.now() };
+    }
+    return { ok: true, data: { ...st, artData: artCache.get(st.art) || null, context: ctxName.name } };
+  });
 
   ipcMain.handle('stt:transcribe', async (_e, audio) => {
     try {
@@ -108,6 +131,7 @@ app.whenReady().then(() => {
       speaker = tts.createSpeaker(config, {
         onStart: () => {
           console.log(`[Jarvis] Erster Ton nach ${Date.now() - t0} ms`);
+          spotify.duck(true).catch(() => {});
           send('tts:state', true);
         },
       });
@@ -128,6 +152,7 @@ app.whenReady().then(() => {
         return { ok: false, error: msg };
       } finally {
         send('tts:state', false);
+        spotify.duck(false).catch(() => {});
       }
     });
     return asking;

@@ -6,6 +6,8 @@ const { shell } = require('electron');
 const sources = require('./sources');
 const files = require('./files');
 const agent = require('./agent');
+const spotify = require('./spotify');
+const spotifyWeb = require('./spotify-web');
 
 // Alltag läuft über ein günstiges Modell (Erics Entscheidung: Guthaben schonen).
 // Aufgaben mit Gmail, Canva, Kahoot, Drive laufen über Claude Code mit Erics claude.ai-Anmeldung (agent.js).
@@ -35,6 +37,7 @@ Was du weißt und kannst:
 - Meldet ein Werkzeug, dass ein Limit erreicht ist, hörst du sofort auf und sagst es {NAME}.
 - Für alles mit E-Mails (Gmail), Canva, Kahoot oder Google Drive nutzt du use_connector. Beschreibe die Aufgabe darin vollständig und konkret (wer, was, welcher Ton). Das dauert etwas, sag vorher kurz „Einen Moment“. 
 - E-Mails werden NIE ohne Bestätigung verschickt: Erst use_connector ohne confirmed_send, damit die Mail formuliert und im Vorschaufenster gezeigt wird. Lies Empfänger und Betreff vor und frag „Soll ich sie so abschicken?“. Erst wenn {NAME} klar zustimmt, rufst du use_connector erneut mit confirmed_send=true und dem vollständigen Mailtext auf.
+- Musik steuerst du mit dem Werkzeug spotify. Nach dem Starten von Musik antwortest du nur ganz kurz (z. B. „Läuft.“).
 - Programme starten kannst du noch nicht; sag das ehrlich, wenn danach gefragt wird.`;
 
 // ---------- Werkzeuge ----------
@@ -98,6 +101,21 @@ const TOOLS = [
         confirmed_send: { type: 'boolean', description: 'Nur true, wenn Eric das Senden einer bereits gezeigten Mail ausdrücklich bestätigt hat' },
       },
       required: ['task'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'spotify',
+    description:
+      'Steuert Spotify auf dem Laptop. action: play (weiter abspielen), pause, next, previous, status (was läuft gerade) oder search_play (etwas Bestimmtes suchen und abspielen, dann query und kind angeben; bei kind=playlist werden zuerst Erics eigene Playlists durchsucht).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['play', 'pause', 'next', 'previous', 'status', 'search_play'] },
+        query: { type: 'string', description: 'Suchbegriff, z. B. „Bohemian Rhapsody Queen“ oder „Lernmusik“' },
+        kind: { type: 'string', enum: ['track', 'album', 'playlist', 'artist'] },
+      },
+      required: ['action'],
       additionalProperties: false,
     },
   },
@@ -185,6 +203,10 @@ function validate(name, input) {
       return typeof input.url === 'string' && /^https?:\/\//i.test(input.url) ? null : 'url muss mit http(s):// beginnen';
     case 'set_theme':
       return ['plasma', 'holo'].includes(input.theme) ? null : 'theme ungültig';
+    case 'spotify':
+      if (!['play', 'pause', 'next', 'previous', 'status', 'search_play'].includes(input.action)) return 'action ungültig';
+      if (input.action === 'search_play' && !(typeof input.query === 'string' && input.query.trim())) return 'query fehlt';
+      return input.kind === undefined || ['track', 'album', 'playlist', 'artist'].includes(input.kind) ? null : 'kind ungültig';
     case 'use_connector':
       return typeof input.task === 'string' && input.task.trim() && (input.confirmed_send === undefined || typeof input.confirmed_send === 'boolean') ? null : 'task fehlt';
     case 'close_preview':
@@ -224,6 +246,25 @@ async function runTool(name, input, ctx) {
     case 'set_theme':
       ctx.onTheme(input.theme);
       return { content: `Design ist jetzt ${input.theme}.` };
+  }
+  if (name === 'spotify') {
+    try {
+      if (input.action === 'status') return { content: JSON.stringify(await spotify.status()) };
+      if (input.action !== 'search_play') {
+        await spotify.control(input.action);
+        return { content: 'Erledigt.' };
+      }
+      if (!spotifyWeb.configured(ctx.config)) {
+        await spotify.control('open', `spotify:search:${input.query}`);
+        return { content: 'Gezieltes Abspielen ist noch nicht eingerichtet (Spotify-Client-ID fehlt). Ich habe die Suche in der Spotify-App geöffnet.' };
+      }
+      const hit = await spotifyWeb.find(ctx.config, input.query, input.kind || 'track');
+      if (!hit) return { content: 'Nichts gefunden.' };
+      await spotify.control('open', hit.uri);
+      return { content: `Spiele: ${hit.name}` };
+    } catch (err) {
+      return { content: `Fehler: ${err.message}`, is_error: true };
+    }
   }
   if (name === 'use_connector') {
     const r = await agent.runTask(ctx.config, input.task, { confirmedSend: input.confirmed_send === true });
