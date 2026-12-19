@@ -24,7 +24,9 @@ function has(cmd) {
 }
 const HAS_FFMPEG = has('ffmpeg');
 const HAS_SOX = has('sox');
+const HAS_FFPLAY = has('ffplay');
 const PLAYERS = ['pw-play', 'paplay', 'aplay'].filter(has);
+const FFPLAY_ARGS = ['-nodisp', '-autoexit', '-loglevel', 'error'];
 
 function clean(text) {
   return text
@@ -54,6 +56,7 @@ function run(cmd, args, input) {
 // Abspielen; klappt ein Player nicht (z. B. weil gerade das Audiogerät gewechselt wurde),
 // den nächsten versuchen.
 async function play(file) {
+  if (file.endsWith('.mp3')) return run('ffplay', [...FFPLAY_ARGS, file]);
   let last;
   for (const player of PLAYERS) {
     try {
@@ -81,19 +84,49 @@ function edgeCommand(v) {
   const bin = v.edgeCommand || EDGE_BIN;
   return fs.existsSync(bin) && HAS_FFMPEG ? bin : null;
 }
-async function synthesizeEdge(v, bin, text, base) {
-  const mp3 = `${base}.mp3`;
-  const wav = `${base}.wav`;
-  await run(bin, [
+function edgeArgs(v, text) {
+  return [
     '--voice', v.edgeVoice || 'de-DE-ConradNeural',
     `--rate=${v.edgeRate || '+0%'}`,
     `--pitch=${v.edgePitch || '+0Hz'}`,
     '--text', text,
-    '--write-media', mp3,
-  ]);
+  ];
+}
+async function synthesizeEdge(v, bin, text, base) {
+  const mp3 = `${base}.mp3`;
+  await run(bin, [...edgeArgs(v, text), '--write-media', mp3]);
+  if (HAS_FFPLAY) return mp3; // ffplay spielt mp3 direkt ab
+  const wav = `${base}.wav`;
   await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', mp3, wav]);
   fs.unlink(mp3, () => {});
   return wav;
+}
+
+// Direkt abspielen, während die Stimme noch aus dem Internet kommt (schnellster erster Ton)
+function streamEdge(v, bin, text) {
+  return new Promise((resolve, reject) => {
+    const src = spawn(bin, edgeArgs(v, text), { stdio: ['ignore', 'pipe', 'pipe'] });
+    const out = spawn('ffplay', [...FFPLAY_ARGS, '-i', 'pipe:0'], { stdio: ['pipe', 'ignore', 'pipe'] });
+    current.add(src);
+    current.add(out);
+    let err = '';
+    let srcCode = 0;
+    src.stderr.on('data', (d) => (err += d));
+    out.stderr.on('data', (d) => (err += d));
+    src.stdout.pipe(out.stdin);
+    out.stdin.on('error', () => {});
+    src.on('error', reject);
+    out.on('error', reject);
+    src.on('close', (code) => {
+      current.delete(src);
+      srcCode = code;
+    });
+    out.on('close', (code, signal) => {
+      current.delete(out);
+      if (signal) return reject(new Error('abgebrochen'));
+      code === 0 && !srcCode ? resolve() : reject(new Error(`edge-tts: ${err.trim().split('\n').pop()}`));
+    });
+  });
 }
 
 // Erzeugt eine WAV-Datei für einen Satz (Edge oder Piper + optional Klang-Effekt)
@@ -182,8 +215,34 @@ function createSpeaker(config, { onStart = () => {} } = {}) {
   // Kette: jeder Satz wird sofort erzeugt (parallel), aber der Reihe nach abgespielt
   let playing = Promise.resolve();
 
+  let pending = 0;
   function enqueue(sentence) {
     if (!enabled || gen !== generation) return;
+    // Läuft gerade nichts, wird die Online-Stimme direkt gestreamt; sonst im Voraus geladen
+    if (edge && HAS_FFPLAY && pending === 0) {
+      pending++;
+      playing = playing.then(async () => {
+        if (gen !== generation) return;
+        if (!started) {
+          started = true;
+          onStart();
+        }
+        try {
+          await streamEdge(v, edge, sentence);
+        } catch (err) {
+          if (err.message === 'abgebrochen') return;
+          console.error('[Jarvis] Online-Stimme:', err.message, '– nehme Piper');
+          try {
+            if (piper) await play(await synthesizeFallback(sentence));
+            else await espeak(v, sentence);
+          } catch (e) {
+            if (e.message !== 'abgebrochen') console.error('[Jarvis] Sprachausgabe:', e.message);
+          }
+        }
+      }).finally(() => pending--);
+      return;
+    }
+    pending++;
     const fileP = usePiper ? synthesize(v, piper, sentence).catch((err) => err) : Promise.resolve(null);
     playing = playing.then(async () => {
       if (gen !== generation) return;
@@ -209,8 +268,9 @@ function createSpeaker(config, { onStart = () => {} } = {}) {
       } catch (err) {
         if (err.message !== 'abgebrochen') console.error('[Jarvis] Sprachausgabe:', err.message);
       }
-    });
+    }).finally(() => pending--);
   }
+  const synthesizeFallback = (sentence) => synthesize({ ...v, engine: 'piper' }, piper, sentence);
 
   return {
     push(text) {
