@@ -68,7 +68,8 @@
     "filter": "asetrate=22050*0.92,aresample=22050,atempo=1.087,aecho=0.8:0.6:40:0.25,highpass=f=80"
   },
   "ui": {
-    "showText": false
+    "showText": false,
+    "touch": true
   },
   "wake": {
     "enabled": false,

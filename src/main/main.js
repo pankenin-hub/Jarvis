@@ -18,6 +18,8 @@ app.commandLine.appendSwitch('enable-gpu-rasterization');
 app.commandLine.appendSwitch('enable-zero-copy');
 // Auf Laptops mit zwei Grafikchips die starke (dedizierte) GPU bevorzugen
 app.commandLine.appendSwitch('force_high_performance_gpu');
+// Touchscreen: Wischen/Tippen im HUD (läuft über XWayland, daher ausdrücklich einschalten)
+app.commandLine.appendSwitch('touch-events', 'enabled');
 
 const windowed = process.argv.includes('--windowed');
 
@@ -48,6 +50,13 @@ app.whenReady().then(() => {
     console.log(`[Jarvis] Grafik: ${name}${dev.deviceString ? ' – ' + dev.deviceString : ''}`);
   }).catch(() => {});
   const config = loadConfig();
+  // Touchscreen nur, solange Jarvis läuft (beim Beenden alter Zustand zurück)
+  if (config.ui?.touch !== false) {
+    try {
+      const devs = require('./touch').enable();
+      console.log(`[Jarvis] Touchscreen: ${devs.length ? 'an (' + devs.join(', ') + ')' : 'keiner gefunden'}`);
+    } catch (e) { console.warn('[Jarvis] Touchscreen:', e.message); }
+  }
 
   ipcMain.handle('config:get', () => ({
     name: config.name,
@@ -189,6 +198,9 @@ app.on('will-quit', () => {
   require('./agent').stopAll();
   require('./firefox').stop();
   spotify.restoreNow();
+  try { require('./touch').restore(); } catch {}
   require('./memory').close();
 });
 app.on('window-all-closed', () => app.quit());
+// Beim Beenden per Signal (z. B. Strg+C im Terminal) sauber aufräumen, damit der Touchscreen wieder ausgeht
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => app.quit());

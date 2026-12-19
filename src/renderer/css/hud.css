@@ -179,7 +179,7 @@ footer.keys {
 }
 .preview.out { opacity: 0; animation: none; }
 .preview.a4 { pointer-events: auto; } /* Mausrad/Touch zum Blättern */
-.preview .pages { flex: 1; overflow-y: auto; overscroll-behavior: contain; background: #3a3a44; border-radius: 0 0 12px 12px; scrollbar-width: thin; }
+.preview .pages { flex: 1; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; background: #3a3a44; border-radius: 0 0 12px 12px; scrollbar-width: thin; }
 .preview .pages img { display: block; width: 100%; height: auto; background: #fff; }
 .preview .pages img + img { margin-top: 10px; }
 /* Ganze A4-Seite: hoch, Seitenverhältnis 1 : 1,414 plus Kopfzeile */
