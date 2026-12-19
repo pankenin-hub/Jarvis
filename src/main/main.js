@@ -130,11 +130,12 @@ app.whenReady().then(() => {
     },
   });
   let asking = Promise.resolve();
-  ipcMain.handle('brain:ask', (_e, text) => {
+  ipcMain.handle('brain:ask', (_e, text, opts = {}) => {
+    const silent = !!(opts && opts.silent); // Chatfenster: Antwort nur als Text, ohne Stimme
     asking = asking.then(async () => {
       tts.stop();
       const t0 = Date.now();
-      speaker = tts.createSpeaker(config, {
+      speaker = silent ? null : tts.createSpeaker(config, {
         onStart: () => {
           console.log(`[Jarvis] Erster Ton nach ${Date.now() - t0} ms`);
           spotify.duck(true).catch(() => {});
@@ -147,14 +148,16 @@ app.whenReady().then(() => {
         console.log(`[Jarvis] Antwort komplett nach ${Date.now() - t0} ms: ${answer}`);
         const s = speaker;
         speaker = null;
-        await s.end();
+        if (s) await s.end();
         return { ok: true, text: answer };
       } catch (err) {
         speaker = null;
         console.error('[Jarvis] Gehirn:', err);
         const msg = describeError(err);
-        send('tts:state', true);
-        await tts.speak(config, msg);
+        if (!silent) {
+          send('tts:state', true);
+          await tts.speak(config, msg);
+        }
         return { ok: false, error: msg };
       } finally {
         send('tts:state', false);

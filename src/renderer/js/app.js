@@ -1,4 +1,5 @@
 // Jarvis HUD – Oberfläche: Uhr, Panels, Design-Umschalter, Mikrofon.
+import { toggleChat, chatDelta } from './chat.js';
 import { createScene } from './scene.js';
 import { createMicMeter } from './voice.js';
 import { showPreview, closePreview } from './preview.js';
@@ -351,6 +352,7 @@ if (api.onDelta) {
   const origShow = showExchange;
   showExchange = (q, a) => { lastQuestion = q; origShow(q, a); };
   api.onDelta((t) => {
+    if (chatDelta(t)) return; // Antwort fürs Chatfenster
     answerText += t;
     origShow(lastQuestion, answerText.trim() || '…');
   });
@@ -483,6 +485,7 @@ async function startMic() {
 // ---------- Tastatur ----------
 window.addEventListener('keydown', (e) => {
   if (e.repeat || e.target === input) return;
+  if (e.key === 'Tab') { e.preventDefault(); toggleChat(); return; }
   if (e.key === 'Enter') { e.preventDefault(); openInput(); return; }
   if (e.key === 'Escape') {
     if (document.body.classList.contains('recording')) cancelRecording();
