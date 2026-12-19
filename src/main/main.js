@@ -187,5 +187,6 @@ app.on('will-quit', () => {
   require('./agent').stopAll();
   require('./firefox').stop();
   spotify.restoreNow();
+  require('./memory').close();
 });
 app.on('window-all-closed', () => app.quit());
