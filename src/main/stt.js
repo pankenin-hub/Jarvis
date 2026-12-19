@@ -52,7 +52,12 @@ async function transcribe(config, audio) {
     task: 'transcribe',
     chunk_length_s: 30,
   });
-  return (out.text || '').trim();
+  return fixNames((out.text || '').trim());
+}
+
+// Whisper schreibt den Namen manchmal falsch („Javis“, „Charvis“ …)
+function fixNames(text) {
+  return text.replace(/\b(j|ch|sch|dsch)a?r?w?vis\b/gi, 'Jarvis');
 }
 
 module.exports = {
