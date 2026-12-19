@@ -4,9 +4,7 @@
 // ohne, bittet Jarvis darum, es einmal zu schließen – zwei Firefox mit demselben Profil gehen nicht.
 // Das Fenster wird unter KDE per KWin-Skript rechts oben platziert (ca. 2/3 Breite × 2/3 Höhe).
 const { spawn, execFile } = require('child_process');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
+const net = require('net');
 const kwin = require('./kwin');
 
 const PORT = 9222;
@@ -23,14 +21,15 @@ async function firefoxRunning() {
   return (await sh('pgrep', ['-x', 'firefox'])).trim() !== '' || (await sh('pgrep', ['-f', '/usr/lib/firefox/firefox'])).trim() !== '';
 }
 
-async function portOpen() {
-  try {
-    const r = await fetch(`http://127.0.0.1:${PORT}/json/version`, { signal: AbortSignal.timeout(800) });
-    return r.ok || r.status === 404;
-  } catch (e) {
-    // BiDi-only Firefox antwortet ggf. ohne /json – dann zählt, ob überhaupt jemand lauscht
-    return !/ECONNREFUSED|fetch failed|timeout/i.test(String(e && (e.cause || e)));
-  }
+// Lauscht jemand auf dem Fernsteuerungs-Port? (einfacher TCP-Test)
+function portOpen() {
+  return new Promise((resolve) => {
+    const sock = net.connect({ host: '127.0.0.1', port: PORT });
+    const done = (ok) => { sock.destroy(); resolve(ok); };
+    sock.setTimeout(800, () => done(false));
+    sock.once('connect', () => done(true));
+    sock.once('error', () => done(false));
+  });
 }
 
 function send(method, params = {}) {
@@ -135,14 +134,21 @@ async function read() {
   return out ? JSON.parse(out) : {};
 }
 
-async function click(n) {
-  const r = await evaluate(`(() => { const el = document.querySelector('[data-jarvis="${Number(n)}"]'); if (!el) return 'nicht gefunden'; el.scrollIntoView({block:'center'}); el.click(); return 'ok'; })()`);
-  if (r !== 'ok') throw new Error('Element nicht gefunden – Seite bitte neu lesen');
+// Knöpfe, bei denen etwas Verbindliches passiert: nur nach ausdrücklicher Bestätigung von Eric
+const RISKY = /kauf|bestell|bezahl|zahlungspflichtig|checkout|kasse|warenkorb|abonn|buchen|absenden|abschicken|senden|send|submit|post|veröffentlich|anmelden|einloggen|login|log in|sign in|registrier|passwort|löschen|delete|kündig|bestätig|pay|buy|order/i;
+
+async function click(n, confirmed) {
+  const label = await evaluate(`(() => { const el = document.querySelector('[data-jarvis="${Number(n)}"]'); if (!el) return null; return (el.getAttribute('aria-label') || el.innerText || el.value || el.title || '').trim().slice(0, 80) + ' ' + (el.type === 'submit' ? 'submit' : ''); })()`);
+  if (label === null) throw new Error('Element nicht gefunden – Seite bitte neu lesen');
+  if (RISKY.test(label) && !confirmed) {
+    throw new Error(`„${label.trim()}“ könnte etwas Verbindliches auslösen (Kauf, Absenden, Anmelden). Frag $Eric zuerst und klicke erst nach klarer Zustimmung mit confirmed=true.`);
+  }
+  await evaluate(`(() => { const el = document.querySelector('[data-jarvis="${Number(n)}"]'); el.scrollIntoView({block:'center'}); el.click(); return 'ok'; })()`);
   await new Promise((r2) => setTimeout(r2, 1200));
   return read();
 }
 
-async function type(n, text, submit) {
+async function type(n, text, submit, confirmed) {
   const r = await evaluate(`(() => {
     const el = document.querySelector('[data-jarvis="${Number(n)}"]');
     if (!el) return 'nicht gefunden';
@@ -157,6 +163,9 @@ async function type(n, text, submit) {
   if (r === 'passwort') throw new Error('In Passwortfelder tippe ich grundsätzlich nicht.');
   if (r !== 'ok') throw new Error('Feld nicht gefunden – Seite bitte neu lesen');
   if (submit) {
+    // Suchfelder darf Jarvis frei abschicken, alles andere (Formulare) nur nach Bestätigung
+    const isSearch = await evaluate(`(() => { const el = document.querySelector('[data-jarvis="${Number(n)}"]'); const f = el && el.form; return !!el && (el.type === 'search' || el.getAttribute('role') === 'searchbox' || /such|search|query|^q$/i.test((el.name || '') + ' ' + (el.placeholder || '') + ' ' + (el.getAttribute('aria-label') || '')) || (f && f.getAttribute('role') === 'search')); })()`);
+    if (!isSearch && !confirmed) throw new Error('Text ist eingetragen, aber noch nicht abgeschickt: Das ist kein Suchfeld. Frag zuerst nach und schicke erst nach klarer Zustimmung mit confirmed=true ab.');
     const ctx = await ensure();
     await send('input.performActions', { context: ctx, actions: [{ type: 'key', id: 'kb', actions: [{ type: 'keyDown', value: '\uE007' }, { type: 'keyUp', value: '\uE007' }] }] });
     await new Promise((r2) => setTimeout(r2, 1500));
