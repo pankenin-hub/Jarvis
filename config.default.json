@@ -107,5 +107,12 @@
   "costs": {
     "monthlyLimitUsd": 0,
     "note": "monthlyLimitUsd > 0: Balken und Warnung im System-Feld ab diesem Monatsbetrag"
+  },
+  "images": {
+    "apiKey": "",
+    "model": "gemini-nano-banana-3",
+    "size": "1K",
+    "monthlyLimit": 50,
+    "note": "KI-Bilder über Googles Gemini-API (Schlüssel aus Google AI Studio mit Abrechnung, nur hier lokal eintragen). monthlyLimit = höchstens so viele Bilder pro Kalendermonat. Bilder landen in ~/Jarvis/Bilder/JJJJ-MM."
   }
 }

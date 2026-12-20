@@ -59,8 +59,13 @@ function cost(model, usage) {
   return usd + searches * SEARCH;
 }
 
-function record(model, usage) {
-  const usd = cost(model, usage);
+// Fremdkosten in Dollar (z. B. KI-Bilder bei Google) mitzählen
+function recordUsd(usd) {
+  return record(null, null, usd);
+}
+
+function record(model, usage, fixedUsd) {
+  const usd = fixedUsd != null ? fixedUsd : cost(model, usage);
   if (!usd) return 0;
   const d = load();
   d.days[day()] = (d.days[day()] || 0) + usd;
@@ -81,4 +86,4 @@ function summary(config = {}) {
   return { heute: d.days[day()] || 0, monat: m, limit, ueberLimit: limit ? m >= limit : false };
 }
 
-module.exports = { record, summary, cost, onChange: (fn) => listeners.add(fn) };
+module.exports = { record, recordUsd, summary, cost, onChange: (fn) => listeners.add(fn) };
