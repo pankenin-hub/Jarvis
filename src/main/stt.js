@@ -3,6 +3,7 @@
 // und danach aus dem Cache geladen.
 const path = require('path');
 const { app } = require('electron');
+const vocab = require('./vocab');
 
 let pipePromise = null;
 let status = { state: 'idle', progress: 0 };
@@ -55,7 +56,7 @@ async function transcribe(config, audio) {
     max_new_tokens: 160,
     no_repeat_ngram_size: 4,
   });
-  return fixNames((out.text || '').trim());
+  return vocab.fix(config, fixNames((out.text || '').trim()));
 }
 
 // Whisper schreibt den Namen manchmal falsch („Javis“, „Charvis“ …)

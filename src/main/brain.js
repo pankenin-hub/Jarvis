@@ -8,6 +8,7 @@ const files = require('./files');
 const latex = require('./latex');
 const printer = require('./printer');
 const cloud = require('./cloud');
+const vocab = require('./vocab');
 let lastShownFile = null; // zuletzt im Vorschaufenster gezeigte Datei (für „druck das“)
 const agent = require('./agent');
 const spotify = require('./spotify');
@@ -390,6 +391,19 @@ const TOOLS = [
     },
   },
   {
+    name: 'add_fachwort',
+    description: 'Trägt ein Fachwort in die Fachwörter-Liste der Spracherkennung ein, optional mit den Verhörern, die künftig automatisch korrigiert werden (z. B. wort "iCloud", verhoerer ["Eichhaut"]).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        wort: { type: 'string', description: 'Richtige Schreibweise' },
+        verhoerer: { type: 'array', items: { type: 'string' }, description: 'Falsch erkannte Varianten' },
+      },
+      required: ['wort'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'create_note',
     description: 'Legt eine neue Text- oder Markdown-Datei an (z. B. Notiz, Vokabelliste). Bestehende Dateien werden nie überschrieben.',
     input_schema: {
@@ -545,6 +559,8 @@ function validate(name, input) {
       return null;
     case 'cloud_folders':
       return null;
+    case 'add_fachwort':
+      return typeof input.wort === 'string' && input.wort.trim() && (input.verhoerer === undefined || (Array.isArray(input.verhoerer) && input.verhoerer.length <= 10)) ? null : 'wort fehlt';
     case 'upload_to_cloud':
       if (typeof input.ziel !== 'string' || !input.ziel.trim()) return 'ziel fehlt';
       return input.files === undefined || (Array.isArray(input.files) && input.files.length <= 10 && input.files.every((f) => typeof f === 'string')) ? null : 'files: höchstens 10 Pfade';
@@ -725,6 +741,10 @@ async function runTool(name, input, ctx) {
         const r = await printer.print(ctx.config, file, { copies: input.kopien, duplex: input.doppelseitig, gray: input.schwarzweiss, pages: input.seiten });
         return { content: `Druckauftrag ${r.job} an ${r.printer}: ${r.file}, ${r.copies} Kopie(n). Sag nur kurz, dass es gedruckt wird.` };
       }
+      case 'add_fachwort': {
+        const r = vocab.add(ctx.config, input.wort, input.verhoerer);
+        return { content: `Eingetragen: ${r.eintrag}. Sag nur kurz „Notiert.“` };
+      }
       case 'cloud_folders':
         return { content: JSON.stringify(await cloud.folders(ctx.config, input.path || '')) };
       case 'upload_to_cloud': {
@@ -790,6 +810,7 @@ function createBrain(config, hooks) {
   const place = [loc.address, loc.city].filter(Boolean).join(', ');
   const system =
     SYSTEM_PROMPT.replaceAll('{NAME}', config.name || 'Eric') +
+    (() => { try { const v = vocab.promptText(config); return v ? `\n\n${v} Sagt {NAME}, wie ein Wort richtig heißt oder dass es falsch verstanden wurde, trägst du es mit add_fachwort ein.`.replaceAll('{NAME}', config.name || 'Eric') : ''; } catch { return ''; } })() +
     (place ? `\n\nStandort: Du befindest dich in ${place}. Wenn {NAME} nach Wetter, Wegen, Öffnungszeiten oder Dingen „in der Nähe“ fragt, beziehe dich auf diesen Ort, ohne nachzufragen.`.replaceAll('{NAME}', config.name || 'Eric') : '');
   const serverTools = SERVER_TOOLS.map((t) =>
     t.type.startsWith('web_search') && loc.city
