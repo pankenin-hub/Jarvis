@@ -463,11 +463,13 @@ const TOOLS = [
   },
   {
     name: 'statistik',
-    description: 'Holt amtliche Zahlen direkt aus Datenbanken (statt Websuche) und gibt eine Kennung data_id zurück, die show_map übernimmt (dann musst du die Werte nicht abtippen). quelle: weltbank (alle Staaten; indicator z. B. SP.POP.TOTL Einwohner, NY.GDP.PCAP.CD BIP pro Kopf in $, SP.DYN.LE00.IN Lebenserwartung, SL.UEM.TOTL.ZS Arbeitslosenquote, SP.DYN.TFRT.IN Geburten je Frau, EN.POP.DNST Bevölkerungsdichte, SE.XPD.TOTL.GD.ZS Bildungsausgaben % BIP), eurostat (EU-Staaten; dataset z. B. demo_pjan Bevölkerung, une_rt_a Arbeitslosenquote, nama_10_pc BIP pro Kopf, crim_off_cat Straftaten, tps00001; filters legen die übrigen Merkmale fest, z. B. {"sex":"T","age":"TOTAL"}; fehlt etwas, nennt der Fehler die Möglichkeiten), regional_suche (Tabellen der Regionaldatenbank Deutschland suchen, term z. B. „Arbeitslose Kreise“) und regional (Tabelle für Länder/Kreise/Gemeinden laden; table z. B. 12411-01-01-4, ebene, within = Landesschlüssel wie 14 für Sachsen, filter für weitere Gliederungen). Ohne year kommt jeweils der neueste Wert.',
+    description: 'Holt amtliche Zahlen direkt aus Datenbanken (statt Websuche) und gibt eine Kennung data_id zurück, die show_map übernimmt (dann musst du die Werte nicht abtippen). quelle: weltbank (alle Staaten; indicator z. B. SP.POP.TOTL Einwohner, NY.GDP.PCAP.CD BIP pro Kopf in $, SP.DYN.LE00.IN Lebenserwartung, SL.UEM.TOTL.ZS Arbeitslosenquote, SP.DYN.TFRT.IN Geburten je Frau, EN.POP.DNST Bevölkerungsdichte, SE.XPD.TOTL.GD.ZS Bildungsausgaben % BIP), eurostat (EU-Staaten; dataset z. B. demo_pjan Bevölkerung, une_rt_a Arbeitslosenquote, nama_10_pc BIP pro Kopf, crim_off_cat Straftaten, tps00001; filters legen die übrigen Merkmale fest, z. B. {"sex":"T","age":"TOTAL"}; fehlt etwas, nennt der Fehler die Möglichkeiten), regional_suche (Tabellen der Regionaldatenbank Deutschland finden: term = Thema wie „Arbeitslose“, „Bevölkerung“, „Schüler“, „BIP“ oder eine fünfstellige Statistik-Nummer; ohne Treffer kommt die Themenliste) und regional (Tabelle für Länder/Kreise/Gemeinden laden; table z. B. 12411-01-01-4, ebene, within = Landesschlüssel wie 14 für Sachsen, filter für weitere Gliederungen). kriminalitaet: Polizeiliche Kriminalstatistik des BKA für alle Kreise (ebene kreise, within z. B. 14) oder zusammengefasst für die Länder (ebene laender). Ohne year kommt jeweils der neueste Wert.',
     input_schema: {
       type: 'object',
       properties: {
-        quelle: { type: 'string', enum: ['weltbank', 'eurostat', 'regional_suche', 'regional'] },
+        quelle: { type: 'string', enum: ['weltbank', 'eurostat', 'regional_suche', 'regional', 'kriminalitaet'] },
+        straftat: { type: 'string', description: 'kriminalitaet: z. B. Straftaten insgesamt, Gewaltkriminalität, Wohnungseinbruchdiebstahl, Rauschgiftdelikte, Cybercrime, Straßenkriminalität, Mord, Taschendiebstahl, Sachbeschädigung' },
+        wert: { type: 'string', enum: ['hz', 'faelle', 'aufklaerung'], description: 'kriminalitaet: hz = Fälle je 100.000 Einwohner (Standard, für Vergleiche), faelle = Anzahl, aufklaerung = Aufklärungsquote in %' },
         indicator: { type: 'string' },
         countries: { type: 'array', items: { type: 'string' }, description: 'ISO3-Codes; leer = alle Staaten' },
         dataset: { type: 'string' },
@@ -624,7 +626,7 @@ function validate(name, input) {
       if (input.quelle === 'eurostat' && !input.dataset) return 'dataset nötig';
       if (input.quelle === 'regional_suche' && !input.term) return 'term nötig';
       if (input.quelle === 'regional' && !input.table) return 'table nötig';
-      return ['weltbank', 'eurostat', 'regional_suche', 'regional'].includes(input.quelle) ? null : 'quelle ungültig';
+      return ['weltbank', 'eurostat', 'regional_suche', 'regional', 'kriminalitaet'].includes(input.quelle) ? null : 'quelle ungültig';
     case 'show_map':
       if (typeof input.title !== 'string') return 'title nötig';
       if (!input.data_id && (typeof input.source !== 'string' || !input.source.trim())) return 'source nötig (oder data_id)';
@@ -724,6 +726,7 @@ async function runTool(name, input, ctx) {
         if (input.quelle === 'weltbank') r = await statdata.worldbank({ indicator: input.indicator, countries: input.countries && input.countries.length ? input.countries : 'all', year: input.year });
         else if (input.quelle === 'eurostat') r = await statdata.eurostat({ dataset: input.dataset, filters: input.filters, year: input.year });
         else if (input.quelle === 'regional_suche') r = await statdata.regionalFind(ctx.config, input.term);
+        else if (input.quelle === 'kriminalitaet') r = statdata.kriminalitaet({ straftat: input.straftat, wert: input.wert, ebene: input.ebene === 'laender' ? 'laender' : 'kreise', within: input.within });
         else r = await statdata.regional(ctx.config, { table: input.table, ebene: input.ebene, within: input.within, year: input.year, merkmal: input.merkmal, filter: input.filter || {} });
         return { content: JSON.stringify(r) };
       } catch (err) {

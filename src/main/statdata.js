@@ -5,19 +5,24 @@
 //   oder Token in config.genesis, sonst wird der Gast-Zugang versucht)
 // Ergebnisse bekommen eine Kennung (data_id), die show_map direkt übernehmen kann.
 const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const zlib = require('zlib');
 const countries = require('i18n-iso-countries');
 
 const UA = 'Jarvis-HUD/0.4 (lokaler Sprachassistent)';
 const store = new Map(); // data_id → Datensatz (nur in dieser Sitzung)
 
-async function get(url, { timeoutMs = 45000, headers = {}, method = 'GET', body } = {}) {
+async function get(url, { timeoutMs = 45000, headers = {}, method = 'GET', body, raw = false } = {}) {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), timeoutMs);
   try {
     const res = await fetch(url, { method, headers: { 'User-Agent': UA, ...headers }, body, signal: ac.signal });
-    const text = await res.text();
-    if (!res.ok) throw new Error(`Fehler ${res.status}: ${text.replace(/\s+/g, ' ').slice(0, 300)}`);
-    return text;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (!res.ok) throw new Error(`Fehler ${res.status}: ${buf.toString('utf8').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 300)}`);
+    if (raw) return { buf, type: res.headers.get('content-type') || '' };
+    return buf.toString('utf8');
   } catch (err) {
     if (err.name === 'AbortError') throw new Error('Der Statistik-Server hat zu lange gebraucht');
     if (err.message === 'fetch failed') throw new Error('Statistik-Server nicht erreichbar (Internet?)');
@@ -148,34 +153,100 @@ function genesisAuth(config) {
 
 async function genesisPost(config, endpoint, params, timeoutMs) {
   const body = new URLSearchParams({ language: 'de', ...params }).toString();
-  let text;
+  let r;
   try {
-    text = await get(`${GENESIS}/${endpoint}`, { method: 'POST', body, timeoutMs, headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...genesisAuth(config) } });
+    r = await get(`${GENESIS}/${endpoint}`, { method: 'POST', body, timeoutMs, raw: true, headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...genesisAuth(config) } });
   } catch (err) {
     if (/Fehler 401|"Code":15/.test(err.message)) {
       const g = config.genesis || {};
       throw new Error(g.token || g.user
         ? 'Regionaldatenbank: Die Zugangsdaten in config.genesis werden nicht angenommen (Token bzw. Benutzer/Passwort prüfen).'
-        : 'Regionaldatenbank: Dafür braucht Eric ein kostenloses Konto auf regionalstatistik.de; den Token trägt er in config.json unter genesis.token ein. Bis dahin Weltbank/Eurostat oder Websuche nutzen.');
+        : 'Regionaldatenbank: Dafür braucht Eric ein kostenloses Konto auf regionalstatistik.de (config.genesis user/password). Bis dahin Weltbank/Eurostat oder Websuche nutzen.');
     }
     throw err;
   }
+  // Tabellen kommen trotz compress=false oft als ZIP mit einer CSV darin
+  let buf = r.buf;
+  if (buf.length > 4 && buf.readUInt32LE(0) === 0x04034b50) buf = unzipFirst(buf);
+  const text = buf.toString('utf8').replace(/^\uFEFF/, '');
   if (/^\s*\{/.test(text)) {
     const js = JSON.parse(text);
     const st = js.Status || js.status;
-    if (st && st.Code && st.Code !== 0 && st.Type === 'Fehler') {
-      if (/anmeld|login|passw|benutzer/i.test(st.Content || '')) throw new Error('Regionaldatenbank: Anmeldung nötig. Eric braucht ein kostenloses Konto auf regionalstatistik.de (Benutzer/Passwort oder Token in config.genesis).');
-      throw new Error(`Regionaldatenbank: ${st.Content}`);
-    }
+    if (st && st.Code && st.Code !== 0 && /fehler|error/i.test(st.Type || '')) throw new Error(`Regionaldatenbank: ${st.Content}`);
     return js;
   }
   return text;
 }
 
+// Ersten Eintrag einer ZIP-Datei auspacken (über das Inhaltsverzeichnis am Dateiende)
+function unzipFirst(buf) {
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('Regionaldatenbank: ZIP-Datei unvollständig');
+  let p = buf.readUInt32LE(eocd + 16);
+  const count = buf.readUInt16LE(eocd + 10);
+  for (let n = 0; n < count && buf.readUInt32LE(p) === 0x02014b50; n++) {
+    const method = buf.readUInt16LE(p + 10);
+    const csize = buf.readUInt32LE(p + 20);
+    const nameLen = buf.readUInt16LE(p + 28);
+    const extraLen = buf.readUInt16LE(p + 30);
+    const commentLen = buf.readUInt16LE(p + 32);
+    const local = buf.readUInt32LE(p + 42);
+    const name = buf.slice(p + 46, p + 46 + nameLen).toString('utf8');
+    p += 46 + nameLen + extraLen + commentLen;
+    if (name.endsWith('/')) continue;
+    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+    const data = buf.slice(start, start + csize);
+    if (method === 0) return data;
+    if (method === 8) return zlib.inflateRawSync(data);
+    throw new Error(`Regionaldatenbank: ZIP-Packverfahren ${method} unbekannt`);
+  }
+  throw new Error('Regionaldatenbank: ZIP-Datei ist leer');
+}
+
+// Die Stichwortsuche der Regionaldatenbank ist unzuverlässig (Fehler 500). Deshalb eine eigene
+// Themenliste → Statistik-Nummer; die genauen Tabellen liefert dann catalogue/tables.
+const THEMEN = [
+  ['12411', 'Bevölkerungsstand, Einwohner, Bevölkerung nach Geschlecht/Alter/Nationalität'],
+  ['12612', 'Geburten, Lebendgeborene'],
+  ['12613', 'Sterbefälle, Gestorbene'],
+  ['12711', 'Wanderungen, Zuzüge, Fortzüge'],
+  ['13211', 'Arbeitslose, Arbeitslosenquote'],
+  ['13111', 'Sozialversicherungspflichtig Beschäftigte'],
+  ['82111', 'Bruttoinlandsprodukt, Bruttowertschöpfung, Erwerbstätige (VGR)'],
+  ['82411', 'Verfügbares Einkommen der privaten Haushalte'],
+  ['21111', 'Allgemeinbildende Schulen, Schüler, Absolventen, Abschlüsse'],
+  ['21121', 'Berufliche Schulen'],
+  ['22541', 'Kindertagesbetreuung, Kitas'],
+  ['22811', 'Mindestsicherung, Sozialleistungen'],
+  ['33111', 'Fläche nach Nutzungsart'],
+  ['31121', 'Baugenehmigungen'],
+  ['31231', 'Wohnungsbestand, Wohnungen'],
+  ['46251', 'Kraftfahrzeugbestand'],
+  ['45412', 'Tourismus, Gäste, Übernachtungen'],
+  ['14111', 'Bundestagswahl'],
+  ['61511', 'Kaufwerte für Bauland'],
+];
+const normT = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
 async function regionalFind(config, term) {
-  const js = await genesisPost(config, 'find/find', { term, category: 'tables', pagelength: '30' }, 30000);
-  const tables = (js.Tables || []).map((t) => `${t.Code}: ${t.Content}${t.Time ? ` (${t.Time})` : ''}`);
-  return { treffer: tables.length, tabellen: tables.slice(0, 30), tipp: 'Endung -01-4 bzw. -4 = Kreise, -5 = Gemeinden, -3/-2 = Länder' };
+  const t = normT(term);
+  let codes = [];
+  const m = /\b(\d{5})\b/.exec(t);
+  if (m) codes = [m[1]];
+  else {
+    const words = t.split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !['kreise', 'kreis', 'gemeinden', 'lander', 'laender', 'nach'].includes(w));
+    codes = THEMEN.filter(([, d]) => words.some((w) => normT(d).includes(w.slice(0, Math.max(5, w.length - 2))))).map(([c]) => c);
+  }
+  if (!codes.length) {
+    return { treffer: 0, hinweis: 'Kein passendes Thema. Verfügbare Themen (Statistik-Nummer: Inhalt), mit der Nummer erneut suchen:', themen: THEMEN.map(([c, d]) => `${c}: ${d}`) };
+  }
+  const tables = [];
+  for (const code of codes.slice(0, 3)) {
+    const js = await genesisPost(config, 'catalogue/tables', { selection: `${code}*`, area: 'all', pagelength: '60' }, 40000);
+    for (const x of js.List || js.Tables || []) tables.push(`${x.Code}: ${x.Content}${x.Time ? ` (${x.Time})` : ''}`);
+  }
+  return { treffer: tables.length, tabellen: tables.slice(0, 60), tipp: 'Endung -4 = Kreise, -5 = Gemeinden, -3/-2 = Länder; mit statistik quelle=regional und table laden' };
 }
 
 function parseCsv(text) {
@@ -198,7 +269,12 @@ async function regional(config, { table, ebene = 'kreise', within = '', year, me
   if (year) { params.startyear = String(year); params.endyear = String(year); } else params.timeslices = '1';
   if (EBENE[ebene]) params.regionalvariable = EBENE[ebene];
   if (within) params.regionalkey = `${String(within).replace(/\D/g, '')}*`;
-  const text = await genesisPost(config, 'data/tablefile', params, 90000);
+  const cacheKey = JSON.stringify(params);
+  let text = readCache(cacheKey);
+  if (!text) {
+    text = await genesisPost(config, 'data/tablefile', params, 90000);
+    if (typeof text === 'string' && text.length > 100) writeCache(cacheKey, text);
+  }
   if (typeof text !== 'string') throw new Error('Regionaldatenbank: unerwartete Antwort (keine Tabelle)');
   const recs = parseCsv(text);
   if (!recs.length) throw new Error('Regionaldatenbank: Tabelle ist leer');
@@ -221,21 +297,22 @@ async function regional(config, { table, ebene = 'kreise', within = '', year, me
   const others = vars.filter((n) => n !== regVar);
   const choices = [];
   for (const n of others) {
-    const code = recs[0][`${n}_variable_code`];
+    const code = rows.map((r) => r[`${n}_variable_code`]).find(Boolean) || '';
     const attrCol = `${n}_variable_attribute_code`;
     const labelCol = `${n}_variable_attribute_label`;
-    const attrs = [...new Set(rows.map((r) => r[attrCol]))];
+    const attrs = [...new Set(rows.map((r) => r[attrCol] || ''))];
     if (attrs.length <= 1) continue;
     let pick = filter[code];
     if (!pick) {
-      const total = attrs.find((a) => !a) ?? rows.find((r) => /insgesamt|zusammen/i.test(r[labelCol] || ''))?.[attrCol];
+      // „Insgesamt“ hat einen leeren Code (oder die ganze Gliederung ist leer)
+      const total = attrs.includes('') ? '' : rows.find((r) => /insgesamt|zusammen/i.test(r[labelCol] || ''))?.[attrCol];
       if (total !== undefined) pick = total;
     }
     if (pick === undefined) {
-      choices.push(`${code} (${recs[0][`${n}_variable_label`]}): ${attrs.slice(0, 12).map((a) => `${a}=${rows.find((r) => r[attrCol] === a)[labelCol]}`).join(', ')}`);
+      choices.push(`${code} (${rows.map((r) => r[`${n}_variable_label`]).find(Boolean) || ''}): ${attrs.slice(0, 12).map((a) => `${a || '(leer)'}=${rows.find((r) => (r[attrCol] || '') === a)[labelCol] || 'insgesamt'}`).join(', ')}`);
       continue;
     }
-    rows = rows.filter((r) => r[attrCol] === pick);
+    rows = rows.filter((r) => (r[attrCol] || '') === pick);
   }
   if (choices.length) throw new Error(`Regionaldatenbank: Bitte in filter je einen Wert festlegen für ${choices.join(' | ')}`);
   const valCol = cols.find((c) => c === 'value') || cols.find((c) => /^value$|_value$|wert/i.test(c));
@@ -257,10 +334,77 @@ async function regional(config, { table, ebene = 'kreise', within = '', year, me
   return summarize(keep(ds), ds);
 }
 
+// ---------- Polizeiliche Kriminalstatistik (BKA), Kreise ----------
+// Mitgeliefert als src/main/data/pks-kreise-<Jahr>.json (aus der BKA-Tabelle 01, Kreise).
+let pks = null;
+function pksData() {
+  if (!pks) {
+    const dir = path.join(__dirname, 'data');
+    const file = fs.readdirSync(dir).filter((f) => /^pks-kreise-\d{4}\.json$/.test(f)).sort().pop();
+    if (!file) throw new Error('PKS-Daten fehlen');
+    pks = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+  }
+  return pks;
+}
+const LAND = { '01': 'Schleswig-Holstein', '02': 'Hamburg', '03': 'Niedersachsen', '04': 'Bremen', '05': 'Nordrhein-Westfalen', '06': 'Hessen', '07': 'Rheinland-Pfalz', '08': 'Baden-Württemberg', '09': 'Bayern', '10': 'Saarland', '11': 'Berlin', '12': 'Brandenburg', '13': 'Mecklenburg-Vorpommern', '14': 'Sachsen', '15': 'Sachsen-Anhalt', '16': 'Thüringen' };
+
+// straftat: Text („Wohnungseinbruch“, „Gewaltkriminalität“) oder Schlüssel; wert: hz | faelle | aufklaerung
+function kriminalitaet({ straftat = 'Straftaten insgesamt', wert = 'hz', ebene = 'kreise', within = '' } = {}) {
+  const d = pksData();
+  const t = normT(straftat).trim();
+  let hit = d.straftaten.find(([k]) => k === straftat) || d.straftaten.find(([, n]) => normT(n) === t)
+    || d.straftaten.find(([, n]) => normT(n).startsWith(t)) || d.straftaten.find(([, n]) => normT(n).includes(t));
+  if (!hit) throw new Error(`Straftat „${straftat}“ nicht in der Tabelle. Möglich: ${d.straftaten.map(([, n]) => n.replace(/\s*§.*$/, '').trim()).join('; ')}`);
+  const [key, name] = hit;
+  const v = d.werte[key];
+  const pre = String(within || '').replace(/\D/g, '');
+  const rows = [];
+  if (ebene === 'laender') {
+    const agg = {};
+    d.kreise.forEach(([ags], i) => {
+      const f = v.f[i], hz = v.hz[i], aq = v.aq[i];
+      if (f == null || !hz) return;
+      const l = ags.slice(0, 2);
+      const a = agg[l] || (agg[l] = { f: 0, ew: 0, auf: 0 });
+      a.f += f; a.ew += (f / hz) * 1e5; a.auf += aq != null ? (f * aq) / 100 : 0;
+    });
+    for (const [l, a] of Object.entries(agg)) {
+      if (pre && !l.startsWith(pre.slice(0, 2))) continue;
+      const value = wert === 'faelle' ? a.f : wert === 'aufklaerung' ? Math.round((a.auf / a.f) * 1000) / 10 : Math.round((a.f / a.ew) * 1e6) / 10;
+      rows.push({ code: l, name: LAND[l] || l, value, year: d.jahr });
+    }
+  } else {
+    d.kreise.forEach(([ags, kname], i) => {
+      if (pre && !ags.startsWith(pre)) return;
+      const value = wert === 'faelle' ? v.f[i] : wert === 'aufklaerung' ? v.aq[i] : v.hz[i];
+      if (typeof value === 'number') rows.push({ code: ags, name: kname, value, year: d.jahr });
+    });
+  }
+  if (!rows.length) throw new Error('Keine Werte für diese Auswahl');
+  const unit = wert === 'faelle' ? 'Fälle' : wert === 'aufklaerung' ? '% aufgeklärt' : 'Fälle je 100.000 Einw.';
+  const ds = { title: `${name.replace(/\s*§.*$/, '').trim()} (${d.jahr})`, unit, source: `${d.quelle}`, level: ebene === 'laender' ? 'bundeslaender' : 'landkreise', rows, note: d.hinweis };
+  return summarize(keep(ds), ds);
+}
+
+const CACHE = path.join(os.homedir(), '.local', 'share', 'jarvis', 'cache', 'statistik');
+function readCache(key) {
+  try {
+    const f = path.join(CACHE, crypto.createHash('sha1').update(key).digest('hex').slice(0, 16) + '.csv');
+    if (Date.now() - fs.statSync(f).mtimeMs > 7 * 864e5) return null;
+    return fs.readFileSync(f, 'utf8');
+  } catch { return null; }
+}
+function writeCache(key, text) {
+  try {
+    fs.mkdirSync(CACHE, { recursive: true });
+    fs.writeFileSync(path.join(CACHE, crypto.createHash('sha1').update(key).digest('hex').slice(0, 16) + '.csv'), text);
+  } catch { /* nur Hilfe */ }
+}
+
 function take(id) {
   const ds = store.get(id);
   if (!ds) throw new Error(`Datensatz ${id} nicht (mehr) vorhanden; bitte statistik erneut abrufen`);
   return ds;
 }
 
-module.exports = { worldbank, eurostat, regional, regionalFind, take, parseCsv, summarize, keep };
+module.exports = { worldbank, eurostat, regional, regionalFind, take, parseCsv, summarize, keep, unzipFirst, THEMEN, kriminalitaet };
