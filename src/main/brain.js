@@ -869,6 +869,11 @@ function createBrain(config, hooks) {
         throw err;
       }
 
+      // Fehler der Server-Werkzeuge (Websuche/Webabruf) ins Protokoll, z. B. max_uses_exceeded
+      for (const b of msg.content) {
+        const c = b && b.content;
+        if (c && !Array.isArray(c) && typeof c === 'object' && c.error_code) console.error(`[Jarvis] ${b.type}: ${c.error_code}`);
+      }
       // Komplette Antwort anhängen (inkl. Denk-Blöcken), nicht nur den Text
       messages.push({ role: 'assistant', content: msg.content });
       cleaner.flush();
