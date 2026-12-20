@@ -1,5 +1,6 @@
-// Städte und Gemeinden mit Einwohnerzahl und Lage aus Wikidata (frei, ohne Anmeldung).
-// Für Deutschland über den amtlichen Gemeindeschlüssel (AGS), sonst über das Land.
+// Städte und Gemeinden mit Einwohnerzahl und Lage.
+// Deutschland: Wikidata über den amtlichen Gemeindeschlüssel (AGS), nur heute gültige Gemeinden.
+// Ausland/Europa/Welt: mitgelieferte Liste der Ballungsräume (Natural Earth).
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -13,17 +14,6 @@ const CACHE_DIR = path.join(os.homedir(), '.local', 'share', 'jarvis', 'cache', 
 const CACHE_DAYS = 7;
 
 // Arten von Orten, die als Stadt/Gemeinde zählen (außerhalb Deutschlands)
-// Arten von Orten außerhalb Deutschlands. Bewusst nur „Stadt“-Klassen: Die riesige Klasse
-// „Gemeinde“ macht die Abfrage so langsam, dass Wikidata abbricht.
-const CITY_TYPES = [
-  'Q515', // Stadt
-  'Q1549591', // Großstadt (ab 100.000)
-  'Q1637706', // Millionenstadt
-  'Q200250', // Metropole
-  'Q5119', // Hauptstadt
-];
-const BIG_TYPES = ['Q1549591', 'Q1637706', 'Q200250'];
-
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').trim();
 
 // „Sachsen“, „Erzgebirgskreis“, „Deutschland“, „Frankreich“, „Europa“, „Welt“ → Abfrage-Art
@@ -63,24 +53,6 @@ const DE_QUERY = `SELECT ?item ?itemLabel ?ags ?pop ?coord WHERE {
   SERVICE wikibase:label { bd:serviceParam wikibase:language "de,en". }
 }`;
 
-function buildQuery(area, top, minPop, types = CITY_TYPES) {
-  const label = 'SERVICE wikibase:label { bd:serviceParam wikibase:language "de,en". }';
-  const limit = Math.min(4 * top, 2000); // mehr holen, Doppelte werden danach entfernt
-  let where = '';
-  if (area.kind === 'land') where = `?item wdt:P17 ?staat . ?staat wdt:P297 "${area.a2}" .`;
-  else if (area.kind === 'europa') where = '?item wdt:P17 ?staat . ?staat wdt:P30 wd:Q46 .';
-  return `SELECT ?item ?itemLabel ?pop ?coord ?iso WHERE {
-  VALUES ?typ { ${types.map((q) => 'wd:' + q).join(' ')} }
-  ?item wdt:P31 ?typ .
-  ${where}
-  ?item wdt:P1082 ?pop . FILTER(?pop >= ${minPop})
-  ?item wdt:P625 ?coord .
-  FILTER NOT EXISTS { ?item wdt:P576 ?ende . }
-  OPTIONAL { ?item wdt:P17/wdt:P297 ?iso . }
-  ${label}
-} ORDER BY DESC(?pop) LIMIT ${limit}`;
-}
-
 function parsePoint(wkt) {
   const m = /Point\(\s*(-?[\d.eE+-]+)\s+(-?[\d.eE+-]+)\s*\)/.exec(String(wkt || ''));
   return m ? [Number(m[1]), Number(m[2])] : null;
@@ -98,7 +70,12 @@ async function sparql(query, timeoutMs = 60000) {
     });
     if (res.status === 429) throw new Error('Wikidata bittet um eine Pause (zu viele Anfragen). Gleich noch einmal versuchen.');
     if (!res.ok) throw new Error(`Wikidata antwortet mit Fehler ${res.status}`);
-    return (await res.json()).results.bindings;
+    const text = await res.text();
+    try {
+      return JSON.parse(text).results.bindings;
+    } catch {
+      throw new Error('Wikidata-Antwort unvollständig (JSON abgeschnitten)');
+    }
   } catch (err) {
     if (err.name === 'AbortError') throw new Error('Wikidata hat zu lange gebraucht (Gebiet kleiner wählen oder min_population erhöhen)');
     if (err.message === 'fetch failed') throw new Error('Wikidata ist gerade nicht erreichbar (Internetverbindung prüfen)');
@@ -130,7 +107,17 @@ function writeCache(key, data) {
 async function germanTowns() {
   let rows = readCache('de-alle-v1', 30);
   if (!rows) {
-    const raw = await sparql(DE_QUERY, 90000);
+    let raw;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        raw = await sparql(DE_QUERY, 120000);
+        break;
+      } catch (err) {
+        // abgeschnittene Antwort oder „bitte Pause“: einmal nach kurzer Wartezeit wiederholen
+        if (attempt >= 2 || !/JSON|Pause|zu lange|Fehler 5/.test(err.message)) throw err;
+        await new Promise((r) => setTimeout(r, 8000));
+      }
+    }
     rows = [];
     for (const r of raw) {
       const ags = r.ags?.value;
@@ -172,32 +159,32 @@ async function find({ area, top = 10, min_population } = {}) {
     if (!list.length) throw new Error(`Keine Orte in „${a.label}“ gefunden`);
     return { area: a.label, places: list };
   }
-  const minPop = Math.max(0, Math.round(min_population ?? (a.kind === 'welt' ? 3000000 : a.kind === 'europa' ? 500000 : 100000)));
-  const key = JSON.stringify(['v2', a, top, minPop]);
-  const cached = readCache(key);
-  if (cached) return { area: a.label, places: cached, cached: true };
-  let rows;
-  try {
-    rows = await sparql(buildQuery(a, top, minPop));
-  } catch (err) {
-    if (!/zu lange/.test(err.message)) throw err;
-    rows = await sparql(buildQuery(a, top, Math.max(minPop, 100000), BIG_TYPES)); // schlanker zweiter Versuch
-  }
-  const byItem = new Map();
-  for (const r of rows) {
-    const qid = r.item?.value?.split('/').pop();
-    const pos = parsePoint(r.coord?.value);
-    const pop = Number(r.pop?.value);
-    const name = r.itemLabel?.value || qid;
-    if (!qid || !pos || !isFinite(pop) || /^Q\d+$/.test(name)) continue;
-    const old = byItem.get(qid);
-    if (old && old.value >= pop) continue;
-    byItem.set(qid, { name, lon: pos[0], lat: pos[1], value: pop, iso: r.iso?.value, qid });
-  }
-  const places = [...byItem.values()].sort((x, y) => y.value - x.value).slice(0, top);
-  if (!places.length) throw new Error(`Keine Orte in „${a.label}“ gefunden (ab ${minPop.toLocaleString('de-DE')} Einwohnern)`);
-  writeCache(key, places);
-  return { area: a.label, places, cached: false };
+  // Ausland, Europa, Welt: mitgelieferte Liste (Natural Earth, Ballungsräume). Wikidata ist dafür zu
+  // langsam und zählt je nach Land ganze Provinzen als „Stadt“ (z. B. Bursa, Chengdu).
+  const minPop = Math.max(0, Math.round(min_population || 0));
+  const list = worldTowns()
+    .filter((o) => (a.kind === 'land' ? o.iso === a.a2 : a.kind === 'europa' ? inEurope(o) : true))
+    .filter((o) => o.value >= minPop)
+    .slice(0, top);
+  if (!list.length) throw new Error(`Keine Orte in „${a.label}“ gefunden`);
+  return { area: a.label, places: list, art: 'Ballungsraum', quelle: 'Natural Earth (gemeinfrei), Einwohner = Ballungsraum, UN-Schätzung' };
 }
 
-module.exports = { find, parseArea, buildQuery, parsePoint, germanTowns };
+let world = null;
+function worldTowns() {
+  if (!world) {
+    const js = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'orte-welt.json'), 'utf8'));
+    world = js.orte.map(([name, iso, lat, lon, value, cap]) => ({ name, iso, lat, lon, value, hauptstadt: !!cap }));
+  }
+  return world;
+}
+const EUROPE = new Set('AD AL AT BA BE BG BY CH CY CZ DE DK EE ES FI FO FR GB GI GR HR HU IE IM IS IT LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS SE SI SK SM UA VA XK'.split(' '));
+// Russland und Türkei nur mit ihrem europäischen Teil
+function inEurope(o) {
+  if (EUROPE.has(o.iso)) return true;
+  if (o.iso === 'RU') return o.lon < 60;
+  if (o.iso === 'TR') return o.lon < 29.5 && o.lat > 40.5;
+  return false;
+}
+
+module.exports = { find, parseArea, parsePoint, germanTowns, worldTowns };

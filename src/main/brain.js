@@ -784,17 +784,19 @@ async function runTool(name, input, ctx) {
         const points = (input.points || []).map((p) => ({ name: p.name, lat: p.lat, lon: p.lon, value: p.value, text: p.text, label: p.label }));
         let pointUnit = input.point_unit;
         let placeInfo = '';
+        let placeSrc = '';
         if (input.places) {
           const found = await places.find(input.places);
+          placeSrc = found.quelle || 'Wikidata';
           const lab = input.places.label !== false;
           for (const p of found.places) points.push({ name: p.name, lat: p.lat, lon: p.lon, value: p.value, label: lab });
           if (!pointUnit) pointUnit = 'Einw.';
-          placeInfo = ` Orte (${found.area}, Wikidata, Einwohner): ${found.places.map((p) => `${p.name} ${p.value.toLocaleString('de-DE')}`).join('; ')}.`;
+          placeInfo = ` Orte (${found.area}, ${found.quelle || 'Wikidata, Einwohner der Gemeinde'}): ${found.places.map((p) => `${p.name} ${p.value.toLocaleString('de-DE')}`).join('; ')}.`;
         }
         const { attribution } = geo.load(input.level);
         const map = {
           level: input.level, within, values, unit: input.unit, palette: input.palette || 'glut', style: input.style || 'flaeche',
-          globe: input.level === 'welt' && input.globe === true, log: input.log === true, attribution: input.places ? `${attribution} · Orte: Wikidata` : attribution,
+          globe: input.level === 'welt' && input.globe === true, log: input.log === true, attribution: input.places ? `${attribution} · Orte: ${/natural earth/i.test(placeSrc) ? 'Natural Earth' : 'Wikidata'}` : attribution,
           labels, points, pointUnit, names: geo.germanNames(input.level),
         };
         if (ctx.onPreview) ctx.onPreview({ name: input.title, kind: 'chart', chart: { kind: 'map', title: input.title, subtitle: input.subtitle, unit: input.unit, source: input.source, note: input.note, size: input.size || 'mittel', series: [], x: [], map } });

@@ -148,7 +148,18 @@ function genesisAuth(config) {
 
 async function genesisPost(config, endpoint, params, timeoutMs) {
   const body = new URLSearchParams({ language: 'de', ...params }).toString();
-  const text = await get(`${GENESIS}/${endpoint}`, { method: 'POST', body, timeoutMs, headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...genesisAuth(config) } });
+  let text;
+  try {
+    text = await get(`${GENESIS}/${endpoint}`, { method: 'POST', body, timeoutMs, headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...genesisAuth(config) } });
+  } catch (err) {
+    if (/Fehler 401|"Code":15/.test(err.message)) {
+      const g = config.genesis || {};
+      throw new Error(g.token || g.user
+        ? 'Regionaldatenbank: Die Zugangsdaten in config.genesis werden nicht angenommen (Token bzw. Benutzer/Passwort prüfen).'
+        : 'Regionaldatenbank: Dafür braucht Eric ein kostenloses Konto auf regionalstatistik.de; den Token trägt er in config.json unter genesis.token ein. Bis dahin Weltbank/Eurostat oder Websuche nutzen.');
+    }
+    throw err;
+  }
   if (/^\s*\{/.test(text)) {
     const js = JSON.parse(text);
     const st = js.Status || js.status;
