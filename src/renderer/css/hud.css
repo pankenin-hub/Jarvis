@@ -425,4 +425,5 @@ body:not(.recording) .wave i { transition: none; }
 .chart .m-err { padding: 20px; color: var(--muted); }
 .chart .m-legend { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); }
 .chart .m-legend > i { display: inline-block; width: 140px; height: 9px; border-radius: 5px; }
+.chart .m-legend .m-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle, #bfefff, #3fb4ff 60%, transparent 70%); }
 .chart .m-nodata { margin-left: 10px; } .chart .m-nodata i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; background: rgba(255,255,255,.12); }

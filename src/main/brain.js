@@ -17,6 +17,7 @@ const spotifyWeb = require('./spotify-web');
 const firefox = require('./firefox');
 const web = require('./webbrowser');
 const geo = require('./geo');
+const places = require('./places');
 const icloud = require('./icloud');
 const memory = require('./memory');
 const pins = require('./pins');
@@ -104,6 +105,7 @@ Was du weißt und kannst:
 - Du hast ein Gedächtnis: Deine Merkzettel stehen unten im Systemtext. Frühere Gespräche findest du mit memory_search. Sagt {NAME} „merk dir …“, nutzt du remember. Nur wenn {NAME} ausdrücklich sagt, dass du etwas vergessen sollst, nutzt du forget und bestätigst kurz. Erwähne dein Gedächtnis nicht ungefragt.
 - Schreibe nie Zitat- oder Quellenmarkierungen, Tags oder spitze Klammern in deine Antwort; Quellen nennst du, wenn überhaupt, in normalen Worten.
 - Möchte {NAME} Zahlen, Entwicklungen oder Vergleiche sehen, zeigst du sie mit show_chart als Grafik. Die Zahlen holst du vorher aus verlässlichen Quellen (amtliche Statistik wie Destatis, Eurostat, Weltbank; sonst gut belegte Wikipedia-Tabellen), bei Bedarf per web_search und web_fetch. Erfinde nie Werte: Was du nicht belegen kannst, bleibt null oder wird in note als geschätzt gekennzeichnet. Für aufwendige Datenreihen rufst du vorher think_harder. Mehrere Grafiken (bis 4) gleichzeitig sind möglich. Danach sagst du höchstens einen Satz mit dem Wichtigsten. Für Daten mit Ortsbezug (Länder, Bundesländer, Landkreise, Gemeinden) nimmst du stattdessen show_map; für die ganze Welt gern als Globus (globe=true). Grafiken und Karten schließt du mit close_preview.
+- Auf Karten stehen die wichtigsten Zahlen direkt im Bild: Bei vielen Gebieten setzt du label_top (meist 5–15), bei wenigen werden alle automatisch beschriftet. Fragt {NAME} nach Städten oder Orten (z. B. „die drei größten Städte Sachsens“), nimmst du show_map mit places (area, top) statt einer Websuche: Einwohner und Lage kommen dann selbst aus Wikidata. Die zurückgemeldeten Zahlen darfst du nennen.
 - Kurze Notizen pinnst du mit pin an die Pinnwand im HUD und nimmst sie mit unpin wieder ab.
 - Termine trägst du mit add_calendar_event in den iPhone-Kalender ein. Fehlt Datum oder Uhrzeit, frag kurz nach. Danach bestätigst du in einem kurzen Satz, was und wann eingetragen ist. Termine liest du mit get_dashboard (calendar, alle Kalender, zwei Wochen).
 - Musik steuerst du mit dem Werkzeug spotify. Nach dem Starten von Musik antwortest du nur ganz kurz (z. B. „Läuft.“).
@@ -458,7 +460,7 @@ const TOOLS = [
   {
     name: 'show_map',
     description:
-      'Zeigt eine interaktive Datenkarte mitten im HUD (zählt zu den höchstens 4 Grafiken). level: welt, europa (Länder), bundeslaender, landkreise, gemeinden. Für landkreise/gemeinden mit within eingrenzen (Bundesland-Name oder Schlüssel, bei gemeinden auch ein Landkreis). values: Liste {region, value}; region = Name (deutsch oder englisch), ISO-Code (DEU/DE) oder amtlicher Schlüssel (AGS/ARS). globe=true zeigt die Welt als sich drehenden Globus. style: flaeche (Gebiete eingefärbt) oder leuchtpunkte (leuchtende Punkte je Gebiet, gut für Städte/Gemeinden). palette: glut, blau, gruen, lila, rot_blau (für Werte um 0, z. B. Veränderungen). log=true bei sehr ungleich verteilten Werten. Die Zahlen recherchierst du vorher in verlässlichen Quellen; source ist Pflicht. Nicht zugeordnete Gebiete werden dir zurückgemeldet.',
+      'Zeigt eine interaktive Datenkarte mitten im HUD (zählt zu den höchstens 4 Grafiken). level: welt, europa (Länder), bundeslaender, landkreise, gemeinden. Für landkreise/gemeinden mit within eingrenzen (Bundesland-Name oder Schlüssel, bei gemeinden auch ein Landkreis). values: Liste {region, value}; region = Name (deutsch oder englisch), ISO-Code (DEU/DE) oder amtlicher Schlüssel (AGS/ARS). globe=true zeigt die Welt als sich drehenden Globus. style: flaeche (Gebiete eingefärbt) oder leuchtpunkte (leuchtende Punkte je Gebiet, gut für Städte/Gemeinden). palette: glut, blau, gruen, lila, rot_blau (für Werte um 0, z. B. Veränderungen). log=true bei sehr ungleich verteilten Werten. Die Zahlen recherchierst du vorher in verlässlichen Quellen; source ist Pflicht. Nicht zugeordnete Gebiete werden dir zurückgemeldet. ZAHLEN IN DER KARTE: label_top=N beschriftet die N größten Werte mit Schild und Strich vom Gebietszentrum, label_regions nur bestimmte Gebiete, label_all alle (bei bis zu 16 Gebieten automatisch). ORTE ALS PUNKTE: places={area, top, min_population} holt Städte/Gemeinden mit Einwohnerzahl und Lage selbst aus Wikidata (area = Bundesland, Landkreis, Deutschland, Staat, Europa oder Welt) und beschriftet sie; du bekommst die Liste zurück. Eigene Punkte mit Koordinaten gehen über points (name, lat, lon, value, text). values darf fehlen, wenn places oder points angegeben sind (dann nur die Grundkarte von level/within).',
     input_schema: {
       type: 'object',
       properties: {
@@ -478,8 +480,32 @@ const TOOLS = [
         palette: { type: 'string', enum: ['glut', 'blau', 'gruen', 'lila', 'rot_blau'] },
         log: { type: 'boolean' },
         size: { type: 'string', enum: ['klein', 'mittel', 'gross'] },
+        label_top: { type: 'integer', description: 'Die N Gebiete mit den größten Werten mit Zahlen-Schild beschriften' },
+        label_regions: { type: 'array', items: { type: 'string' }, description: 'Diese Gebiete beschriften (Name oder Schlüssel)' },
+        label_all: { type: 'boolean' },
+        places: {
+          type: 'object',
+          properties: {
+            area: { type: 'string', description: 'Bundesland, Landkreis, Deutschland, Staat (z. B. Frankreich), Europa oder Welt' },
+            top: { type: 'integer', description: 'So viele größte Orte (1–200, Standard 10)' },
+            min_population: { type: 'integer' },
+            label: { type: 'boolean', description: 'Schilder mit Einwohnerzahl (Standard ja)' },
+          },
+          required: ['area'],
+          additionalProperties: false,
+        },
+        points: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { name: { type: 'string' }, lat: { type: 'number' }, lon: { type: 'number' }, value: { type: 'number' }, text: { type: 'string' }, label: { type: 'boolean' } },
+            required: ['name', 'lat', 'lon'],
+            additionalProperties: false,
+          },
+        },
+        point_unit: { type: 'string', description: 'Einheit der Punktwerte, z. B. Einwohner' },
       },
-      required: ['title', 'level', 'values', 'source'],
+      required: ['title', 'level', 'source'],
       additionalProperties: false,
     },
   },
@@ -547,8 +573,13 @@ function validate(name, input) {
     case 'show_map':
       if (typeof input.title !== 'string' || typeof input.source !== 'string' || !input.source.trim()) return 'title und source nötig';
       if (!['welt', 'europa', 'bundeslaender', 'landkreise', 'gemeinden'].includes(input.level)) return 'level ungültig';
-      if (!Array.isArray(input.values) || !input.values.length || input.values.length > 12000) return 'values (1–12000) nötig';
-      if (input.values.some((v) => !v || typeof v.region !== 'string' || typeof v.value !== 'number' || !isFinite(v.value))) return 'jeder Eintrag braucht region (Text) und value (Zahl)';
+      if (input.values !== undefined && (!Array.isArray(input.values) || input.values.length > 12000)) return 'values muss eine Liste sein (höchstens 12000)';
+      if ((input.values || []).some((v) => !v || typeof v.region !== 'string' || typeof v.value !== 'number' || !isFinite(v.value))) return 'jeder Eintrag braucht region (Text) und value (Zahl)';
+      if (!(input.values || []).length && !input.places && !(input.points || []).length) return 'values, places oder points nötig';
+      if (input.points !== undefined && (!Array.isArray(input.points) || input.points.length > 2000)) return 'points muss eine Liste sein (höchstens 2000)';
+      if ((input.points || []).some((p) => !p || typeof p.name !== 'string' || !isFinite(p.lat) || !isFinite(p.lon) || Math.abs(p.lat) > 90 || Math.abs(p.lon) > 180)) return 'jeder Punkt braucht name, lat (−90…90) und lon (−180…180)';
+      if (input.places && (typeof input.places !== 'object' || typeof input.places.area !== 'string' || !input.places.area.trim())) return 'places.area nötig';
+      if (input.label_regions !== undefined && !Array.isArray(input.label_regions)) return 'label_regions muss eine Liste sein';
       return null;
     case 'close_preview':
       return typeof input.name === 'string' && input.name.trim() ? null : 'name fehlt';
@@ -637,18 +668,42 @@ async function runTool(name, input, ctx) {
         const values = {};
         const missing = [];
         const ambiguous = [];
-        for (const { region, value } of input.values) {
+        for (const { region, value } of input.values || []) {
           const r = geo.resolve(input.level, region, within);
           if (r && r.id) values[r.id] = value;
           else if (r && r.ambiguous) ambiguous.push(`${region}: ${r.ambiguous.join(', ')}`);
           else missing.push(region);
         }
         const n = Object.keys(values).length;
-        if (!n) return { content: `Kein Gebiet zugeordnet. Nicht gefunden: ${missing.slice(0, 15).join(', ')}`, is_error: true };
+        if ((input.values || []).length && !n) return { content: `Kein Gebiet zugeordnet. Nicht gefunden: ${missing.slice(0, 15).join(', ')}`, is_error: true };
+        // Welche Gebiete bekommen ein Zahlen-Schild?
+        let labels = [];
+        if (input.label_all || (n && n <= 16 && input.label_top === undefined && !input.label_regions)) labels = Object.keys(values);
+        else if (input.label_top > 0) labels = Object.entries(values).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, input.label_top).map(([id]) => id);
+        for (const reg of input.label_regions || []) {
+          const r = geo.resolve(input.level, reg, within);
+          if (r && r.id && !labels.includes(r.id)) labels.push(r.id);
+        }
+        // Punkte: eigene und/oder Orte aus Wikidata
+        const points = (input.points || []).map((p) => ({ name: p.name, lat: p.lat, lon: p.lon, value: p.value, text: p.text, label: p.label }));
+        let pointUnit = input.point_unit;
+        let placeInfo = '';
+        if (input.places) {
+          const found = await places.find(input.places);
+          const lab = input.places.label !== false;
+          for (const p of found.places) points.push({ name: p.name, lat: p.lat, lon: p.lon, value: p.value, label: lab });
+          if (!pointUnit) pointUnit = 'Einw.';
+          placeInfo = ` Orte (${found.area}, Wikidata, Einwohner): ${found.places.map((p) => `${p.name} ${p.value.toLocaleString('de-DE')}`).join('; ')}.`;
+        }
         const { attribution } = geo.load(input.level);
-        const map = { level: input.level, within, values, unit: input.unit, palette: input.palette || 'glut', style: input.style || 'flaeche', globe: input.level === 'welt' && input.globe === true, log: input.log === true, attribution };
+        const map = {
+          level: input.level, within, values, unit: input.unit, palette: input.palette || 'glut', style: input.style || 'flaeche',
+          globe: input.level === 'welt' && input.globe === true, log: input.log === true, attribution: input.places ? `${attribution} · Orte: Wikidata` : attribution,
+          labels, points, pointUnit, names: geo.germanNames(input.level),
+        };
         if (ctx.onPreview) ctx.onPreview({ name: input.title, kind: 'chart', chart: { kind: 'map', title: input.title, subtitle: input.subtitle, unit: input.unit, source: input.source, note: input.note, size: input.size || 'mittel', series: [], x: [], map } });
-        let msg = `Karte wird angezeigt (${n} Gebiete eingefärbt).`;
+        let msg = `Karte wird angezeigt (${n} Gebiete eingefärbt, ${labels.length} beschriftet, ${points.length} Punkte).`;
+        msg += placeInfo;
         if (missing.length) msg += ` Nicht gefunden: ${missing.slice(0, 20).join(', ')}${missing.length > 20 ? ' …' : ''}.`;
         if (ambiguous.length) msg += ` Mehrdeutig (bitte Schlüssel angeben): ${ambiguous.slice(0, 8).join('; ')}.`;
         return { content: msg };

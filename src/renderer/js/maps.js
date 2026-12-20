@@ -2,7 +2,7 @@
 // Bundesländer, Landkreise und Gemeinden. Gezeichnet auf einer 2D-Zeichenfläche (kein WebGL),
 // damit die Kugel ihren Grafikkontext für sich hat. Antippen/Zeigen zeigt Name und Wert,
 // Mausrad oder zwei Finger zoomen, Ziehen verschiebt (beim Globus: dreht).
-import { geoPath, geoNaturalEarth1, geoOrthographic, geoConicConformal, geoMercator, geoContains, geoCentroid, geoGraticule10 } from 'd3-geo';
+import { geoPath, geoNaturalEarth1, geoOrthographic, geoConicConformal, geoMercator, geoContains, geoCentroid, geoGraticule10, geoArea } from 'd3-geo';
 import { feature } from 'topojson-client';
 
 const OBJECT = { welt: 'countries', europa: 'countries', bundeslaender: 'laender', landkreise: 'kreise', gemeinden: 'gemeinden' };
@@ -46,11 +46,77 @@ function colorScale(values, paletteName, log) {
   return { color, min, max, stops: stops.map((c) => `rgb(${c})`) };
 }
 
+// Volle Zahl mit Tausenderpunkten („250.381“), bei Kommazahlen höchstens 2 Stellen
+// Schild-Zahlen: bis 999.999 genau, darüber gut lesbar (21,89 Mio.)
+const fmtFull = (v) => {
+  const a = Math.abs(v);
+  if (a >= 1e9) return (v / 1e9).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' Mrd.';
+  if (a >= 1e6) return (v / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' Mio.';
+  return v.toLocaleString('de-DE', { maximumFractionDigits: a < 100 ? 2 : 0 });
+};
 const fmt = (v) => {
   const a = Math.abs(v);
   const o = a >= 1e9 ? [1e9, ' Mrd.'] : a >= 1e6 ? [1e6, ' Mio.'] : a >= 1e4 ? [1e3, ' Tsd.'] : [1, ''];
   return (v / o[0]).toLocaleString('de-DE', { maximumFractionDigits: o[0] === 1 && a < 10 ? 2 : 1 }) + o[1];
 };
+
+// ---------- Zahlen-Schilder mit Strich ----------
+// Jedes Schild hängt an einem Ankerpunkt (Ortszentrum) und wird um ihn herum dort platziert, wo es
+// nichts überdeckt (andere Schilder, Ankerpunkte, Rand). Wichtigere Orte (Reihenfolge) haben Vorrang;
+// was keinen Platz findet, entfällt (beim Hineinzoomen erscheint es).
+const DIRS = [[1, -1], [-1, -1], [1, 1], [-1, 1], [1, 0], [-1, 0], [0, -1], [0, 1]];
+const RADII = [26, 46, 72, 104];
+function layoutLabels(ctx, items, W, H) {
+  const placed = [];
+  const anchors = items.map((it) => it.anchor);
+  const hit = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  for (const it of items) {
+    ctx.font = '600 13px system-ui, sans-serif';
+    const wv = ctx.measureText(it.value).width;
+    ctx.font = '11px system-ui, sans-serif';
+    const wn = ctx.measureText(it.name).width;
+    const w = Math.ceil(Math.max(wv, wn)) + 14, h = 34;
+    let best = null;
+    outer: for (const r of RADII) {
+      for (const [dx, dy] of DIRS) {
+        const len = Math.hypot(dx, dy);
+        const ex = it.anchor[0] + (dx / len) * r, ey = it.anchor[1] + (dy / len) * r;
+        // Kasten so legen, dass der Strich an der zugewandten Ecke/Seite endet
+        const x = dx > 0 ? ex : dx < 0 ? ex - w : ex - w / 2;
+        const y = dy > 0 ? ey : dy < 0 ? ey - h : ey - h / 2;
+        const box = { x, y, w, h };
+        if (x < 2 || y < 2 || x + w > W - 2 || y + h > H - 2) continue;
+        const m = { x: x - 3, y: y - 3, w: w + 6, h: h + 6 };
+        if (placed.some((p) => hit(m, p.box))) continue;
+        if (anchors.some((a) => a[0] > m.x - 3 && a[0] < m.x + m.w + 3 && a[1] > m.y - 3 && a[1] < m.y + m.h + 3)) continue;
+        best = { box, end: [ex, ey] };
+        break outer;
+      }
+    }
+    if (best) placed.push({ ...it, ...best });
+  }
+  return placed;
+}
+function drawLabels(ctx, placed) {
+  for (const p of placed) {
+    const { box } = p;
+    ctx.strokeStyle = 'rgba(220,240,255,0.75)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(p.anchor[0], p.anchor[1]); ctx.lineTo(p.end[0], p.end[1]); ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(p.anchor[0], p.anchor[1], 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(8,18,32,0.82)';
+    ctx.strokeStyle = p.color || 'rgba(120,200,255,0.6)';
+    ctx.beginPath(); ctx.roundRect(box.x, box.y, box.w, box.h, 6); ctx.fill(); ctx.stroke();
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = 'rgba(200,225,245,0.85)';
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.fillText(p.name, box.x + 7, box.y + 4);
+    ctx.fillStyle = '#fff';
+    ctx.font = '600 13px system-ui, sans-serif';
+    ctx.fillText(p.value, box.x + 7, box.y + 17);
+  }
+}
 
 // Karte in ein Element einhängen. Gibt { destroy } zurück.
 export function mountMap(wrap, legendEl, spec) {
@@ -61,6 +127,9 @@ export function mountMap(wrap, legendEl, spec) {
   wrap.append(canvas, tip);
   const ctx = canvas.getContext('2d');
   const values = spec.values || {};
+  const points = (spec.points || []).filter((p) => isFinite(p.lon) && isFinite(p.lat));
+  const pointMax = Math.max(1e-9, ...points.map((p) => (typeof p.value === 'number' ? Math.abs(p.value) : 0)));
+  const labelIds = new Set(spec.labels || []);
   const nums = Object.values(values).filter((v) => typeof v === 'number' && isFinite(v));
   const scale = colorScale(nums.length ? nums : [0, 1], spec.palette, spec.log);
   const globe = spec.level === 'welt' && spec.globe;
@@ -76,9 +145,11 @@ export function mountMap(wrap, legendEl, spec) {
   let raf = 0;
   let lastUser = 0;
   let hover = null;
+  let pointPos = [];
 
   // Legende: Farbverlauf mit kleinstem und größtem Wert
-  legendEl.innerHTML = `<span class="m-legend"><span class="m-min">${fmt(scale.min)}</span><i style="background:linear-gradient(90deg,${scale.stops.join(',')})"></i><span class="m-max">${fmt(scale.max)}${spec.unit ? ' ' + spec.unit : ''}</span><span class="m-nodata"><i></i>keine Daten</span></span>`;
+  if (!nums.length) legendEl.innerHTML = points.length ? `<span class="m-legend"><span class="m-dot"></span>${spec.pointUnit ? 'Größe: ' + spec.pointUnit : 'Orte'}</span>` : '';
+  else legendEl.innerHTML = `<span class="m-legend"><span class="m-min">${fmt(scale.min)}</span><i style="background:linear-gradient(90deg,${scale.stops.join(',')})"></i><span class="m-max">${fmt(scale.max)}${spec.unit ? ' ' + spec.unit : ''}</span><span class="m-nodata"><i></i>keine Daten</span></span>`;
 
   function setupProjection() {
     const pad = 10;
@@ -161,10 +232,63 @@ export function mountMap(wrap, legendEl, spec) {
       }
       ctx.globalCompositeOperation = 'source-over';
     }
-    if (hover) {
+    if (hover && hover.type === 'Feature') {
       ctx.lineWidth = 2 / k; ctx.strokeStyle = '#fff';
       ctx.beginPath(); path(hover); ctx.stroke();
     }
+    // Ab hier in Bildschirm-Koordinaten: Punkte (Städte) und Schilder bleiben beim Zoomen gleich groß
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const screen = (ll) => {
+      if (globe && !isFront(ll)) return null;
+      const p = projection(ll);
+      if (!p || !isFinite(p[0])) return null;
+      return globe ? p : [p[0] * k + tx, p[1] * k + ty];
+    };
+    pointPos = [];
+    for (const pt of points) {
+      const s = screen([pt.lon, pt.lat]);
+      if (!s || s[0] < -20 || s[1] < -20 || s[0] > W + 20 || s[1] > H + 20) continue;
+      const r = typeof pt.value === 'number' ? 3 + Math.sqrt(Math.abs(pt.value) / pointMax) * 16 : 4;
+      const g = ctx.createRadialGradient(s[0], s[1], 0, s[0], s[1], r * 1.6);
+      g.addColorStop(0, 'rgba(160,230,255,0.95)'); g.addColorStop(0.55, 'rgba(90,190,255,0.45)'); g.addColorStop(1, 'rgba(90,190,255,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(s[0], s[1], r * 1.6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = hover === pt ? '#fff' : 'rgba(255,255,255,0.7)'; ctx.lineWidth = hover === pt ? 2 : 1;
+      ctx.beginPath(); ctx.arc(s[0], s[1], Math.max(2.5, r * 0.55), 0, Math.PI * 2); ctx.stroke();
+      pointPos.push({ pt, x: s[0], y: s[1], r });
+    }
+    // Schilder: zuerst Punkte (in ihrer Reihenfolge), dann beschriftete Gebiete (größte Werte zuerst)
+    const items = [];
+    for (const q of pointPos) {
+      if (q.pt.label === false) continue;
+      items.push({ anchor: [q.x, q.y], name: q.pt.name, value: q.pt.text || (typeof q.pt.value === 'number' ? fmtFull(q.pt.value) + (spec.pointUnit ? ' ' + spec.pointUnit : '') : '') });
+    }
+    if (labelIds.size) {
+      const regs = [];
+      for (const f of features) {
+        const id = featureId(f);
+        if (!labelIds.has(id) || typeof values[id] !== 'number') continue;
+        const c = centroids.get(f) || centroids.set(f, labelPoint(f)).get(f);
+        const s = screen(c);
+        if (!s || s[0] < 0 || s[1] < 0 || s[0] > W || s[1] > H) continue;
+        regs.push({ v: values[id], item: { anchor: s, name: (spec.names && spec.names[id]) || f.properties?.name || id, value: fmtFull(values[id]) + (spec.unit ? ' ' + spec.unit : ''), color: scale.color(values[id]) } });
+      }
+      regs.sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).forEach((r) => items.push(r.item));
+    }
+    if (items.length) drawLabels(ctx, layoutLabels(ctx, items.slice(0, 250), W, H));
+  }
+  const centroids = new Map();
+  // Ankerpunkt eines Gebiets: Schwerpunkt; liegt er außerhalb (z. B. bei Ringen/Inseln), die Mitte des größten Teils
+  function labelPoint(f) {
+    let c = geoCentroid(f);
+    if (geoContains(f, c)) return c;
+    const g = f.geometry;
+    if (g && g.type === 'MultiPolygon') {
+      let best = null, area = -1;
+      for (const poly of g.coordinates) { const pf = { type: 'Polygon', coordinates: poly }; const a = geoArea(pf); if (a > area) { area = a; best = pf; } }
+      if (best) c = geoCentroid(best);
+    }
+    return c;
   }
   const isFront = (c) => {
     const r = projection.rotate();
@@ -198,6 +322,9 @@ export function mountMap(wrap, legendEl, spec) {
   // Antippen/Zeigen: Gebiet finden und Name + Wert anzeigen
   function pick(x, y) {
     if (!projection) return null;
+    let near = null, nd = Infinity;
+    for (const q of pointPos) { const d = Math.hypot(q.x - x, q.y - y); if (d < Math.max(8, q.r) && d < nd) { nd = d; near = q.pt; } }
+    if (near) return near;
     const px = globe ? x : (x - tx) / k, py = globe ? y : (y - ty) / k;
     const ll = projection.invert([px, py]);
     if (!ll || !isFinite(ll[0])) return null;
@@ -210,9 +337,18 @@ export function mountMap(wrap, legendEl, spec) {
   function showTip(f, x, y) {
     hover = f;
     if (!f) { tip.hidden = true; redraw(); return; }
-    const v = values[featureId(f)];
-    const name = f.properties?.name || featureId(f);
     tip.innerHTML = `<b></b><span></span>`;
+    if (f.type !== 'Feature') {
+      tip.querySelector('b').textContent = f.name;
+      tip.querySelector('span').textContent = f.text || (typeof f.value === 'number' ? `${f.value.toLocaleString('de-DE')}${spec.pointUnit ? ' ' + spec.pointUnit : ''}` : '');
+      tip.hidden = false;
+      tip.style.left = Math.min(W - 150, x + 12) + 'px';
+      tip.style.top = Math.max(0, y - 40) + 'px';
+      redraw();
+      return;
+    }
+    const v = values[featureId(f)];
+    const name = (spec.names && spec.names[featureId(f)]) || f.properties?.name || featureId(f);
     tip.querySelector('b').textContent = name + (f.properties?.bez && spec.level !== 'bundeslaender' ? ` (${f.properties.bez})` : '');
     tip.querySelector('span').textContent = typeof v === 'number' ? `${v.toLocaleString('de-DE')}${spec.unit ? ' ' + spec.unit : ''}` : 'keine Daten';
     tip.hidden = false;

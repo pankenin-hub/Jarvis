@@ -97,8 +97,24 @@ function withinPrefix(level, within) {
   throw new Error(`„${within}“ als Gebiet nicht erkannt (Bundesland-Name oder Schlüssel angeben)`);
 }
 
+// Deutsche Ländernamen für Welt/Europa (Natural Earth hat nur englische)
+let deNames = null;
+function germanNames(level) {
+  if (!['welt', 'europa'].includes(level)) return undefined;
+  if (deNames) return deNames;
+  deNames = {};
+  for (const g of load(level).geoms) {
+    const id = featureId(g);
+    const a2 = countries.numericToAlpha2(id);
+    const n = a2 && countries.getName(a2, 'de');
+    if (n) deNames[id] = SHORT_DE[a2] || n;
+  }
+  return deNames;
+}
+const SHORT_DE = { US: 'USA', GB: 'Großbritannien', RU: 'Russland', KR: 'Südkorea', KP: 'Nordkorea', IR: 'Iran', SY: 'Syrien', VE: 'Venezuela', BO: 'Bolivien', TZ: 'Tansania', CD: 'DR Kongo', CG: 'Kongo', MD: 'Moldau', CZ: 'Tschechien', LA: 'Laos', VN: 'Vietnam', TW: 'Taiwan', MK: 'Nordmazedonien' };
+
 function available() {
   return Object.keys(LEVELS).filter((l) => { try { return fs.existsSync(LEVELS[l].file()); } catch { return false; } });
 }
 
-module.exports = { featureId, load, resolve, withinPrefix, available, LAND_NAMES };
+module.exports = { featureId, load, resolve, withinPrefix, available, germanNames, LAND_NAMES };
