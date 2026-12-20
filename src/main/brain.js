@@ -11,6 +11,7 @@ const cloud = require('./cloud');
 const vocab = require('./vocab');
 const costs = require('./costs');
 const images = require('./images');
+const statdata = require('./statdata');
 let lastShownFile = null; // zuletzt im Vorschaufenster gezeigte Datei (für „druck das“)
 const agent = require('./agent');
 const spotify = require('./spotify');
@@ -52,7 +53,7 @@ const NOTICES = {
   denken: ['Einen Moment, ich denke darüber nach.', 'Moment, ich überlege kurz.'],
   allgemein: ['Einen Moment.', 'Moment bitte.'],
 };
-const SLOW_TOOLS = new Set(['create_worksheet', 'create_pdf', 'show_map', 'show_chart', 'use_connector', 'upload_to_cloud', 'print_document', 'browser', 'create_image']);
+const SLOW_TOOLS = new Set(['create_worksheet', 'create_pdf', 'show_map', 'show_chart', 'use_connector', 'upload_to_cloud', 'print_document', 'browser', 'create_image', 'statistik']);
 // Zitat- und Werkzeug-Markierungen (z. B. „<cite …>“, „</parameter>“) nie anzeigen oder vorlesen.
 // Arbeitet beim Streamen: angefangene Markierungen werden zurückgehalten, bis sie zu sind.
 const MARKUP = /<\/?[a-zA-Z_][\w:-]*(?:\s[^<>]{0,160})?>|\(cite\b[^<>()]{0,160}>|\bcite index="[^"]*"\s*>?/g;
@@ -107,6 +108,7 @@ Was du weißt und kannst:
 - Schreibe nie Zitat- oder Quellenmarkierungen, Tags oder spitze Klammern in deine Antwort; Quellen nennst du, wenn überhaupt, in normalen Worten.
 - Möchte {NAME} Zahlen, Entwicklungen oder Vergleiche sehen, zeigst du sie mit show_chart als Grafik. Die Zahlen holst du vorher aus verlässlichen Quellen (amtliche Statistik wie Destatis, Eurostat, Weltbank; sonst gut belegte Wikipedia-Tabellen), bei Bedarf per web_search und web_fetch. Erfinde nie Werte: Was du nicht belegen kannst, bleibt null oder wird in note als geschätzt gekennzeichnet. Für aufwendige Datenreihen rufst du vorher think_harder. Mehrere Grafiken (bis 4) gleichzeitig sind möglich. Danach sagst du höchstens einen Satz mit dem Wichtigsten. Für Daten mit Ortsbezug (Länder, Bundesländer, Landkreise, Gemeinden) nimmst du stattdessen show_map; für die ganze Welt gern als Globus (globe=true). Grafiken und Karten schließt du mit close_preview.
 - Auf Karten stehen die wichtigsten Zahlen direkt im Bild: Bei vielen Gebieten setzt du label_top (meist 5–15), bei wenigen werden alle automatisch beschriftet. Fragt {NAME} nach Städten oder Orten (z. B. „die drei größten Städte Sachsens“), nimmst du show_map mit places (area, top) statt einer Websuche: Einwohner und Lage kommen dann selbst aus Wikidata. Die zurückgemeldeten Zahlen darfst du nennen.
+- Für Länder-, EU- und Deutschland-Daten (Bevölkerung, Wirtschaft, Arbeit, Bildung, Schule, Kriminalität) nutzt du zuerst das Werkzeug statistik (Weltbank, Eurostat, Regionaldatenbank) und übergibst dessen data_id an show_map. Websuche nur, wenn es dort nichts gibt. Bei Kriminalitätszahlen erwähnst du kurz, dass sie am Tatort gezählt werden (Großstädte und Touristenorte wirken dadurch höher) und nur angezeigte Taten enthalten.
 - KI-Bilder erzeugst und bearbeitest du nur mit create_image (Googles Nano Banana 3), nie über Canva. Schreib den prompt auf Englisch, ausführlich und konkret (Motiv, Stil, Licht, Hintergrund, für Arbeitsblätter: klare einfache Zeichnung, weißer Hintergrund, keine Schrift im Bild, außer {NAME} will Text). Zum Bearbeiten gibst du das Bild in edit an; „das Bild“ ohne Pfad heißt: das zuletzt gezeigte (use_last_shown=true). Jedes Bild kostet Geld und zählt gegen das Monatslimit: erzeuge pro Wunsch genau ein Bild, keine Varianten ungefragt, und frag bei unklaren Wünschen lieber kurz nach. Nach dem Erzeugen sagst du nur kurz, dass es da ist, und wie viele Bilder diesen Monat noch übrig sind. Meldet das Werkzeug, dass das Limit erreicht ist, sagst du das {NAME} und versuchst nichts anderes.
 - Kurze Notizen pinnst du mit pin an die Pinnwand im HUD und nimmst sie mit unpin wieder ab.
 - Termine trägst du mit add_calendar_event in den iPhone-Kalender ein. Fehlt Datum oder Uhrzeit, frag kurz nach. Danach bestätigst du in einem kurzen Satz, was und wann eingetragen ist. Termine liest du mit get_dashboard (calendar, alle Kalender, zwei Wochen).
@@ -460,6 +462,29 @@ const TOOLS = [
     },
   },
   {
+    name: 'statistik',
+    description: 'Holt amtliche Zahlen direkt aus Datenbanken (statt Websuche) und gibt eine Kennung data_id zurück, die show_map übernimmt (dann musst du die Werte nicht abtippen). quelle: weltbank (alle Staaten; indicator z. B. SP.POP.TOTL Einwohner, NY.GDP.PCAP.CD BIP pro Kopf in $, SP.DYN.LE00.IN Lebenserwartung, SL.UEM.TOTL.ZS Arbeitslosenquote, SP.DYN.TFRT.IN Geburten je Frau, EN.POP.DNST Bevölkerungsdichte, SE.XPD.TOTL.GD.ZS Bildungsausgaben % BIP), eurostat (EU-Staaten; dataset z. B. demo_pjan Bevölkerung, une_rt_a Arbeitslosenquote, nama_10_pc BIP pro Kopf, crim_off_cat Straftaten, tps00001; filters legen die übrigen Merkmale fest, z. B. {"sex":"T","age":"TOTAL"}; fehlt etwas, nennt der Fehler die Möglichkeiten), regional_suche (Tabellen der Regionaldatenbank Deutschland suchen, term z. B. „Arbeitslose Kreise“) und regional (Tabelle für Länder/Kreise/Gemeinden laden; table z. B. 12411-01-01-4, ebene, within = Landesschlüssel wie 14 für Sachsen, filter für weitere Gliederungen). Ohne year kommt jeweils der neueste Wert.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        quelle: { type: 'string', enum: ['weltbank', 'eurostat', 'regional_suche', 'regional'] },
+        indicator: { type: 'string' },
+        countries: { type: 'array', items: { type: 'string' }, description: 'ISO3-Codes; leer = alle Staaten' },
+        dataset: { type: 'string' },
+        filters: { type: 'object', description: 'Eurostat-Merkmal → Code, z. B. {"sex":"T","unit":"PC_ACT"}' },
+        term: { type: 'string' },
+        table: { type: 'string' },
+        ebene: { type: 'string', enum: ['laender', 'kreise', 'gemeinden'] },
+        within: { type: 'string', description: 'Schlüssel-Anfang, z. B. 14 (Sachsen) oder 14522' },
+        merkmal: { type: 'string' },
+        filter: { type: 'object', description: 'Regionaldatenbank: Merkmalscode → Ausprägungscode, z. B. {"GES":"GESW"}' },
+        year: { type: 'integer' },
+      },
+      required: ['quelle'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'create_image',
     description: 'Erzeugt ein KI-Bild mit Googles Nano Banana 3 oder bearbeitet ein vorhandenes Bild (edit). Das Ergebnis erscheint im Vorschaufenster und wird in Jarvis/Bilder/JJJJ-MM gespeichert. Kostet pro Bild etwa 3 Cent und zählt gegen das Monatslimit (Standard 50). status_only=true fragt nur ab, wie viele Bilder diesen Monat noch gehen.',
     input_schema: {
@@ -522,8 +547,9 @@ const TOOLS = [
           },
         },
         point_unit: { type: 'string', description: 'Einheit der Punktwerte, z. B. Einwohner' },
+        data_id: { type: 'string', description: 'Kennung aus dem Werkzeug statistik: dessen Werte einfärben (statt values); source und unit kommen dann von dort' },
       },
-      required: ['title', 'level', 'source'],
+      required: ['title', 'level'],
       additionalProperties: false,
     },
   },
@@ -593,12 +619,19 @@ function validate(name, input) {
       if (typeof input.prompt !== 'string' || !input.prompt.trim()) return 'prompt nötig';
       if (input.edit !== undefined && (!Array.isArray(input.edit) || input.edit.length > 6 || input.edit.some((e) => typeof e !== 'string'))) return 'edit: Liste mit höchstens 6 Pfaden';
       return null;
+    case 'statistik':
+      if (input.quelle === 'weltbank' && !input.indicator) return 'indicator nötig';
+      if (input.quelle === 'eurostat' && !input.dataset) return 'dataset nötig';
+      if (input.quelle === 'regional_suche' && !input.term) return 'term nötig';
+      if (input.quelle === 'regional' && !input.table) return 'table nötig';
+      return ['weltbank', 'eurostat', 'regional_suche', 'regional'].includes(input.quelle) ? null : 'quelle ungültig';
     case 'show_map':
-      if (typeof input.title !== 'string' || typeof input.source !== 'string' || !input.source.trim()) return 'title und source nötig';
+      if (typeof input.title !== 'string') return 'title nötig';
+      if (!input.data_id && (typeof input.source !== 'string' || !input.source.trim())) return 'source nötig (oder data_id)';
       if (!['welt', 'europa', 'bundeslaender', 'landkreise', 'gemeinden'].includes(input.level)) return 'level ungültig';
       if (input.values !== undefined && (!Array.isArray(input.values) || input.values.length > 12000)) return 'values muss eine Liste sein (höchstens 12000)';
       if ((input.values || []).some((v) => !v || typeof v.region !== 'string' || typeof v.value !== 'number' || !isFinite(v.value))) return 'jeder Eintrag braucht region (Text) und value (Zahl)';
-      if (!(input.values || []).length && !input.places && !(input.points || []).length) return 'values, places oder points nötig';
+      if (!(input.values || []).length && !input.places && !(input.points || []).length && !input.data_id) return 'values, data_id, places oder points nötig';
       if (input.points !== undefined && (!Array.isArray(input.points) || input.points.length > 2000)) return 'points muss eine Liste sein (höchstens 2000)';
       if ((input.points || []).some((p) => !p || typeof p.name !== 'string' || !isFinite(p.lat) || !isFinite(p.lon) || Math.abs(p.lat) > 90 || Math.abs(p.lon) > 180)) return 'jeder Punkt braucht name, lat (−90…90) und lon (−180…180)';
       if (input.places && (typeof input.places !== 'object' || typeof input.places.area !== 'string' || !input.places.area.trim())) return 'places.area nötig';
@@ -685,6 +718,18 @@ async function runTool(name, input, ctx) {
         return { content: `Fehler: ${err.message}`, is_error: true };
       }
     }
+    case 'statistik': {
+      try {
+        let r;
+        if (input.quelle === 'weltbank') r = await statdata.worldbank({ indicator: input.indicator, countries: input.countries && input.countries.length ? input.countries : 'all', year: input.year });
+        else if (input.quelle === 'eurostat') r = await statdata.eurostat({ dataset: input.dataset, filters: input.filters, year: input.year });
+        else if (input.quelle === 'regional_suche') r = await statdata.regionalFind(ctx.config, input.term);
+        else r = await statdata.regional(ctx.config, { table: input.table, ebene: input.ebene, within: input.within, year: input.year, merkmal: input.merkmal, filter: input.filter || {} });
+        return { content: JSON.stringify(r) };
+      } catch (err) {
+        return { content: `Fehler: ${err.message}`, is_error: true };
+      }
+    }
     case 'create_image': {
       try {
         if (input.status_only) return { content: JSON.stringify(images.status(ctx.config)) };
@@ -712,14 +757,21 @@ async function runTool(name, input, ctx) {
         const values = {};
         const missing = [];
         const ambiguous = [];
-        for (const { region, value } of input.values || []) {
+        let entries = input.values || [];
+        if (input.data_id) {
+          const ds = statdata.take(input.data_id);
+          entries = ds.rows.filter((r) => typeof r.value === 'number').map((r) => ({ region: r.code, value: r.value, name: r.name }));
+          if (!input.source) input.source = ds.source;
+          if (!input.unit && ds.unit) input.unit = ds.unit;
+        }
+        for (const { region, value } of entries) {
           const r = geo.resolve(input.level, region, within);
           if (r && r.id) values[r.id] = value;
           else if (r && r.ambiguous) ambiguous.push(`${region}: ${r.ambiguous.join(', ')}`);
           else missing.push(region);
         }
         const n = Object.keys(values).length;
-        if ((input.values || []).length && !n) return { content: `Kein Gebiet zugeordnet. Nicht gefunden: ${missing.slice(0, 15).join(', ')}`, is_error: true };
+        if (entries.length && !n) return { content: `Kein Gebiet zugeordnet. Nicht gefunden: ${missing.slice(0, 15).join(', ')}`, is_error: true };
         // Welche Gebiete bekommen ein Zahlen-Schild?
         let labels = [];
         if (input.label_all || (n && n <= 16 && input.label_top === undefined && !input.label_regions)) labels = Object.keys(values);
