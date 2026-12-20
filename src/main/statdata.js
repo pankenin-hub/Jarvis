@@ -244,7 +244,7 @@ async function regionalFind(config, term) {
   const tables = [];
   for (const code of codes.slice(0, 3)) {
     const js = await genesisPost(config, 'catalogue/tables', { selection: `${code}*`, area: 'all', pagelength: '60' }, 40000);
-    for (const x of js.List || js.Tables || []) tables.push(`${x.Code}: ${x.Content}${x.Time ? ` (${x.Time})` : ''}`);
+    for (const x of js.List || js.Tables || []) tables.push(`${x.Code}: ${String(x.Content || '').replace(/\s+/g, ' ').trim()}${x.Time ? ` (${x.Time})` : ''}`);
   }
   return { treffer: tables.length, tabellen: tables.slice(0, 60), tipp: 'Endung -4 = Kreise, -5 = Gemeinden, -3/-2 = Länder; mit statistik quelle=regional und table laden' };
 }
@@ -324,12 +324,16 @@ async function regional(config, { table, ebene = 'kreise', within = '', year, me
     if (!code || v == null) continue;
     const y = String(r[timeCol] || '').slice(0, 4);
     const old = out.get(code);
+    // Nur die gewünschte Ebene: Länder 2-stellig, Kreise 5-stellig, Gemeinden 8-stellig und länger
+    // (Land, Regierungsbezirke und „Statistische Regionen“ stehen sonst mit in der Tabelle)
+    const len = code.replace(/\D/g, '').length;
+    if (ebene === 'laender' ? len !== 2 : ebene === 'gemeinden' ? len < 8 : len !== 5) continue;
     if (!old || y > old.year) out.set(code, { code, name: r[`${regVar}_variable_attribute_label`], value: v, year: Number(y) || y });
   }
   if (!out.size) throw new Error('Regionaldatenbank: keine Werte gefunden');
-  const label = valueLabelCol ? rows[0][valueLabelCol] : table;
+  const label = String(valueLabelCol ? rows[0][valueLabelCol] : table).replace(/\s+/g, ' ').trim();
   const unit = rows[0].value_unit || '';
-  const level = regVar && /^DLAND/.test(recs[0][`${regVar}_variable_code`]) ? 'bundeslaender' : /^KREISE/.test(recs[0][`${regVar}_variable_code`]) ? 'landkreise' : 'gemeinden';
+  const level = ebene === 'laender' ? 'bundeslaender' : ebene === 'gemeinden' ? 'gemeinden' : 'landkreise';
   const ds = { title: `${label}`, unit, source: `Regionaldatenbank Deutschland (${table}), © Statistische Ämter des Bundes und der Länder, dl-de/by-2-0`, level, rows: [...out.values()] };
   return summarize(keep(ds), ds);
 }
