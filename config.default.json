@@ -98,5 +98,8 @@
   },
   "printer": {
     "name": ""
+  },
+  "cloud": {
+    "remote": ""
   }
 }

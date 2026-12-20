@@ -7,6 +7,7 @@ const sources = require('./sources');
 const files = require('./files');
 const latex = require('./latex');
 const printer = require('./printer');
+const cloud = require('./cloud');
 let lastShownFile = null; // zuletzt im Vorschaufenster gezeigte Datei (für „druck das“)
 const agent = require('./agent');
 const spotify = require('./spotify');
@@ -83,6 +84,7 @@ Was du weißt und kannst:
 - Ergebnisse wie ein neues Arbeitsblatt erscheinen automatisch in einem schwebenden Vorschaufenster. Vorhandene Dateien (z. B. ein Arbeitsblatt aus dem Vault) zeigst du mit show_file an. Möchte {NAME} nur etwas angezeigt bekommen, zeigst du es einfach an und sagst danach höchstens „Bitte sehr.“, ohne Inhalt, Zusammenfassung oder Angebote. Mehr nur, wenn {NAME} ausdrücklich danach fragt. Sagt {NAME}, dass ein Fenster zu kann, schließt du es mit close_preview.
 - Arbeitsblätter schreibst du mit create_worksheet in LaTeX, im Stil von {NAME}s Blättern (die Vorlage macht Kopf- und Fußzeile, Titel und das Fach-Bild oben rechts, das mit höherer Klasse kleiner wird). Es ist eine Förderschule (Schwerpunkt Lernen): kurze Sätze, einfache Sprache, viel Platz, 1–2 Seiten, KEINE Punkteangaben. Befehle der Vorlage: \\begin{aufgabe}[kurze Überschrift] … \\end{aufgabe} (nummeriert „1)“), \\anweisung{…} für die Arbeitsanweisung (klein, kursiv), \\begin{teilaufgaben}\\item … \\end{teilaufgaben} für a), b), \\wichtig{Wort} für rote Schlüsselwörter, \\luecke{Lösung} bzw. \\luecke[Ex]{Experiment} für Lücken (mit Anfangsbuchstaben als Hilfe), \\wortspeicher{Wort \\quad Wort} grau darunter, \\begin{merke}[Merke] … \\end{merke} als Notizzettel, \\ankreuzen{falsch} / \\ankreuzen*{richtig}, \\linien{n}, \\kaestchen{4cm}, \\zeichenfeld{5cm} (leerer Rahmen zum Zeichnen), \\begin{zusammen} … \\end{zusammen} hält Zusammengehöriges (Zeichnung + Fragen, Tabelle + Anweisung) auf einer Seite, \\antwort{n}{Lösung}, \\loesung{…}, \\nurloesung{…} (nur in der Lösungsfassung sichtbar, auch in tikz-Zeichnungen, z. B. für Lot und Strahlen), \\frage{…} (hellblau, Chemie). Verfügbar: amsmath, siunitx (\\SI, \\si, \\num), mhchem (\\ce), tikz (angles, quotes, arrows.meta), pgfplots, circuitikz (Schaltpläne: lamp, battery1, loudspeaker, elmech für Motor/Ventilator, spst-Schalter), tabularx, multicol. Für Zuordnungen dünne Tabellenlinien. Zeichnungen mit tikz direkt im body. Schreib keine \\documentclass- oder \\begin{document}-Zeilen in body. Meldet das Werkzeug einen LaTeX-Fehler, korrigierst du die Stelle laut Protokoll und rufst es erneut auf (höchstens dreimal), ohne {NAME} damit zu behelligen. Soll ein vorhandenes Blatt geändert werden, liest du dessen .tex-Datei mit read_file, änderst sie und gibst sie komplett als source an; es entsteht eine neue Fassung, das alte Blatt bleibt.
 - Drucken: Sagt {NAME} „druck das“, druckst du mit print_document das gerade gezeigte Dokument (ohne path) sofort, ohne nachzufragen. Nur bei mehr als 5 Kopien fragst du vorher kurz nach. „Mit Lösung“ heißt: das Blatt und die zugehörige „… Lösung.pdf“ drucken. Danach nur kurz „Wird gedruckt.“
+- iCloud: NUR wenn {NAME} ausdrücklich sagt „lad das hoch“ (o. ä.), lädst du mit upload_to_cloud hoch, nie von dir aus. Die iCloud ist wie Vault/Schule aufgebaut: „1 - Physik“, „2 - Chemie“, „3 - Arbeitslehre“, „Englisch“, sonst „4 - Diverses - Unterricht“, darunter „Klasse N“ und Themenordner. Such den passenden Themenordner mit cloud_folders (ähnlichster Name); gibt es keinen, legst du einen sinnvoll benannten an. Zum Arbeitsblatt gehört die Lösung nur, wenn {NAME} das sagt (die .tex-Datei nie). Danach nennst du kurz den Ordner. Meldet das Werkzeug eine abgelaufene Anmeldung, sagst du {NAME} genau, was zu tun ist.
 - Meldet ein Werkzeug, dass ein Limit erreicht ist, hörst du sofort auf und sagst es {NAME}.
 - Für alles mit E-Mails (Gmail), Canva, Kahoot oder Google Drive nutzt du use_connector. Beschreibe die Aufgabe darin vollständig und konkret (wer, was, welcher Ton). Das dauert etwas, sag vorher kurz „Einen Moment“. 
 - E-Mails werden NIE ohne Bestätigung verschickt: Erst use_connector ohne confirmed_send, damit die Mail formuliert und im Vorschaufenster gezeigt wird. Lies Empfänger und Betreff vor und frag „Soll ich sie so abschicken?“. Erst wenn {NAME} klar zustimmt, rufst du use_connector erneut mit confirmed_send=true und dem vollständigen Mailtext auf.
@@ -366,6 +368,28 @@ const TOOLS = [
     },
   },
   {
+    name: 'cloud_folders',
+    description: 'Listet die Unterordner eines Ordners in der iCloud (leer = oberste Ebene). Zum Finden des passenden Zielordners vor upload_to_cloud.',
+    input_schema: {
+      type: 'object',
+      properties: { path: { type: 'string', description: 'z. B. "" oder "1 - Physik/Klasse 7"' } },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'upload_to_cloud',
+    description: 'Lädt Dateien aus Jarvis/Vault in einen Ordner der iCloud hoch (nur auf ausdrücklichen Zuruf). Fehlende Ordner werden angelegt, nichts wird überschrieben.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        files: { type: 'array', items: { type: 'string' }, description: 'Dateien, z. B. ["Jarvis/Physik/Das Reflexionsgesetz.pdf"]. Leer = zuletzt gezeigtes Dokument' },
+        ziel: { type: 'string', description: 'Cloud-Ordner, z. B. "1 - Physik/Klasse 7/Licht/Reflexionsgesetz"' },
+      },
+      required: ['ziel'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'create_note',
     description: 'Legt eine neue Text- oder Markdown-Datei an (z. B. Notiz, Vokabelliste). Bestehende Dateien werden nie überschrieben.',
     input_schema: {
@@ -519,6 +543,11 @@ function validate(name, input) {
     case 'print_document':
       if (input.kopien !== undefined && !(Number.isInteger(input.kopien) && input.kopien >= 1 && input.kopien <= printer.MAX_COPIES)) return `kopien muss 1 bis ${printer.MAX_COPIES} sein`;
       return null;
+    case 'cloud_folders':
+      return null;
+    case 'upload_to_cloud':
+      if (typeof input.ziel !== 'string' || !input.ziel.trim()) return 'ziel fehlt';
+      return input.files === undefined || (Array.isArray(input.files) && input.files.length <= 10 && input.files.every((f) => typeof f === 'string')) ? null : 'files: höchstens 10 Pfade';
     case 'create_note':
       return typeof input.path === 'string' && /\.(md|txt)$/i.test(input.path) && typeof input.text === 'string' ? null : 'path (.md/.txt) und text nötig';
     default:
@@ -695,6 +724,14 @@ async function runTool(name, input, ctx) {
         if (!file) return { content: 'Fehler: Kein Dokument angegeben und keins im Vorschaufenster. Frag, welches gedruckt werden soll.', is_error: true };
         const r = await printer.print(ctx.config, file, { copies: input.kopien, duplex: input.doppelseitig, gray: input.schwarzweiss, pages: input.seiten });
         return { content: `Druckauftrag ${r.job} an ${r.printer}: ${r.file}, ${r.copies} Kopie(n). Sag nur kurz, dass es gedruckt wird.` };
+      }
+      case 'cloud_folders':
+        return { content: JSON.stringify(await cloud.folders(ctx.config, input.path || '')) };
+      case 'upload_to_cloud': {
+        const list = input.files && input.files.length ? input.files : lastShownFile ? [lastShownFile] : [];
+        if (!list.length) return { content: 'Fehler: Keine Datei angegeben und keine im Vorschaufenster.', is_error: true };
+        const r = await cloud.upload(ctx.config, list, input.ziel);
+        return { content: `Hochgeladen nach iCloud „${r.ordner}“: ${r.dateien.join(', ')}. Sag nur kurz, dass es oben ist und wo.` };
       }
       case 'pin': {
         const all = pins.add(ctx.config, input.text);
