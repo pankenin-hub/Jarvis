@@ -18,7 +18,12 @@ def cuda_lib_dirs():
     try:
         import nvidia.cublas.lib, nvidia.cudnn.lib  # pip-Pakete nvidia-cublas-cu12 / nvidia-cudnn-cu12
         for mod in (nvidia.cublas.lib, nvidia.cudnn.lib):
-            dirs.append(os.path.dirname(mod.__file__))
+            # Namespace-Pakete: kein __file__, aber __path__
+            paths = list(getattr(mod, "__path__", []) or [])
+            if paths:
+                dirs.append(paths[0])
+            elif getattr(mod, "__file__", None):
+                dirs.append(os.path.dirname(mod.__file__))
     except Exception:
         pass
     return dirs
@@ -76,7 +81,9 @@ def main():
     model = None
     tried = []
     # GTX 1070 (Pascal) kann kein float16, aber int8 → auf der Grafikkarte int8
-    plans = [("cuda", "int8"), ("cpu", "int8")] if want == "auto" else [(want, "int8")]
+    # Auf der CPU ist das große Modell viel zu langsam (7–9 s pro Satz): ohne Grafikkarte lieber
+    # ready:false melden, dann nimmt Jarvis das kleine eingebaute Modell. CPU nur, wenn ausdrücklich gewünscht.
+    plans = [("cuda", "int8")] if want == "auto" else [(want, "int8")]
     for device, compute in plans:
         try:
             model, ms = load(model_name, device, compute)
