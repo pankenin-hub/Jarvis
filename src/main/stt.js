@@ -15,7 +15,7 @@ function setStatus(s) {
 
 function loadPipeline(config) {
   if (pipePromise) return pipePromise;
-  const model = (config.stt && config.stt.model) || 'onnx-community/whisper-small';
+  const model = (config.stt && config.stt.model) || 'onnx-community/whisper-base';
   pipePromise = (async () => {
     setStatus({ state: 'loading', progress: 0 });
     const { pipeline, env } = await import('@huggingface/transformers');
