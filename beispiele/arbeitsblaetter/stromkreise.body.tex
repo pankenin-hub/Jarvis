@@ -38,6 +38,7 @@ Es gibt \wichtig{\textbf{mehrere}} Wege für den Strom.
 \begin{aufgabe}[Was passiert, wenn \dots?]
 \anweisung{Schau dir die Schaltung genau an. Kreuze die richtige Antwort an.}
 
+\begin{zusammen}
 \noindent\textbf{a)}\hspace{2mm}%
 \begin{minipage}[c]{0.48\linewidth}\centering
 \begin{circuitikz}
@@ -59,7 +60,7 @@ Die Lampe geht kaputt. Was macht der Lautsprecher?
 \draw (0,0) to[battery1] (0,3) -- (4.4,3);
 \draw (1.9,3) to[lamp,n=l1] (1.9,0);
 \draw (4.4,3) to[Telmech=M,n=m1] (4.4,0) -- (0,0);
-\node[right=3mm] at (l1) {Lampe}; \node[right=5mm] at (m1) {Ventilator};
+\node[right=5mm] at (l1) {Lampe}; \node[right=5mm] at (m1) {Ventilator};
 \fill (1.9,3) circle (2pt) (1.9,0) circle (2pt);
 \end{circuitikz}
 \end{minipage}\hfill
@@ -69,6 +70,7 @@ Die Lampe geht kaputt. Was macht der Ventilator?
 \ankreuzen{Er bleibt stehen.}
 \nurloesung{\textcolor{loesung}{\small Parallelschaltung: Der Strom hat noch einen zweiten Weg.}}
 \end{minipage}
+\end{zusammen}
 
 \smallskip
 c) Welche Schaltung ist das? \quad a) ist eine \luecke[Re]{Reihenschaltung}. \quad b) ist eine \luecke[Pa]{Parallelschaltung}.
@@ -86,7 +88,6 @@ Wäre alles in Reihe geschaltet, dann wäre beim Ausschalten der Lampe auch das 
 \wortspeicher{einzeln \quad aus \quad parallel \quad Weg}
 \end{aufgabe}
 
-\newpage
 \begin{aufgabe}[Zeichne selbst]
 \anweisung{Zeichne die Schaltpläne mit Lineal. Nutze die Schaltzeichen aus Aufgabe 1.}
 
@@ -118,6 +119,7 @@ Wäre alles in Reihe geschaltet, dann wäre beim Ausschalten der Lampe auch das 
 \end{aufgabe}
 
 \begin{aufgabe}[Schalter-Rätsel]
+\begin{zusammen}
 Jeder Verbraucher hat hier seinen \textbf{eigenen} Schalter.
 
 \begin{center}
@@ -125,7 +127,7 @@ Jeder Verbraucher hat hier seinen \textbf{eigenen} Schalter.
 \draw (0,0) to[battery1] (0,3.4) -- (6,3.4);
 \draw (2.5,3.4) to[nos,l=S1] (2.5,1.7) to[lamp,n=l3] (2.5,0);
 \draw (6,3.4) to[nos,l=S2] (6,1.7) to[Telmech=M,n=m3] (6,0) -- (0,0);
-\node[right=3mm] at (l3) {Lampe}; \node[right=5mm] at (m3) {Ventilator};
+\node[right=5mm] at (l3) {Lampe}; \node[right=5mm] at (m3) {Ventilator};
 \fill (2.5,3.4) circle (2pt) (2.5,0) circle (2pt);
 \end{circuitikz}
 \end{center}
@@ -141,6 +143,7 @@ geschlossen & geschlossen & \jn{1} & \jn{1} \\\hline
 offen & offen & \jn{0} & \jn{0} \\\hline
 \end{tabular}
 \end{center}
+\end{zusammen}
 
 \textbf{Denk nach:} Ist das eine Reihenschaltung oder eine Parallelschaltung? Warum?
 \antwort{2}{Parallelschaltung. Jeder Verbraucher hat einen eigenen Weg, darum kann man sie einzeln schalten.}

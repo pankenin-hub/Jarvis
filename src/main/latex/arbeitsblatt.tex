@@ -8,17 +8,18 @@
 \IfFileExists{carlito.sty}{\usepackage[sfdefault,lf]{carlito}}{\IfFileExists{tgheros.sty}{\usepackage{tgheros}\renewcommand{\familydefault}{\sfdefault}}{}}
 \usepackage{amsmath,amssymb}
 % Formeln in derselben Schrift wie der Text (sonst stehen sie in Serifen da)
-\IfFileExists{mathastext.sty}{\usepackage[italic,defaultmathsizes]{mathastext}}{}
+% Griechische Buchstaben (α, β) serifenlos, falls die Greek-Schriften (cbfonts) installiert sind
+\IfFileExists{mathastext.sty}{\IfFileExists{lgrcmss.fd}{\usepackage[italic,defaultmathsizes,LGRgreek]{mathastext}\MTgreekfont{cmss}\Mathastext}{\usepackage[italic,defaultmathsizes]{mathastext}}}{}
 \usepackage{microtype}
 \usepackage[top=20mm,bottom=22mm,left=25mm,right=25mm,headheight=8mm,headsep=8mm,footskip=12mm]{geometry}
-\usepackage{setspace}
+\usepackage{setspace,needspace}
 \setstretch{1.3}
 \usepackage{xcolor,graphicx,enumitem,tabularx,array,multicol}
 \usepackage[most]{tcolorbox}
 \usepackage{tikz,pgfplots}
 \pgfplotsset{compat=newest}
 \usetikzlibrary{arrows.meta,calc,patterns,positioning,angles,quotes,decorations.markings}
-\IfFileExists{siunitx.sty}{\usepackage{siunitx}\sisetup{locale=DE,mode=match,reset-math-version=false,reset-text-family=false}}{}
+\IfFileExists{siunitx.sty}{\usepackage{siunitx}\sisetup{locale=DE,mode=text,reset-text-family=false}}{}
 \IfFileExists{mhchem.sty}{\usepackage[version=4]{mhchem}}{}
 \IfFileExists{circuitikz.sty}{\usepackage[european,straightvoltages]{circuitikz}}{}
 \usepackage{scrlayer-scrpage}
@@ -45,7 +46,7 @@
 
 % Titel (Bold, groß, blau) mit Fach-Bild oben rechts
 \newcommand{\untertitel}{}
-\newcommand{\titeltext}[1]{{\setstretch{1}\fontsize{32}{38}\selectfont\bfseries\color{titelfarbe}#1\par}%
+\newcommand{\titeltext}[1]{{\setstretch{1}\ifdim\bildbreite>70mm\fontsize{28}{33}\else\fontsize{32}{38}\fi\selectfont\bfseries\color{titelfarbe}#1\par}%
   \ifx\untertitel\empty\else\smallskip{\setstretch{1}\fontsize{16}{20}\selectfont\color{titelfarbe}\untertitel\par}\fi}
 \newcommand{\blatttitel}[2]{% #1 Titel, #2 Bild (leer = keins)
   \noindent
@@ -63,8 +64,10 @@
 % Aufgaben „1)“ fett und blau, optional mit Überschrift: \begin{aufgabe}[Überschrift] … \end{aufgabe}
 \newcounter{aufgabe}
 \NewDocumentEnvironment{aufgabe}{o}{%
-  \refstepcounter{aufgabe}\par\medskip
+  \refstepcounter{aufgabe}\par\needspace{8\baselineskip}\medskip
   \noindent{\fontsize{18}{22}\selectfont\bfseries\color{blau}\theaufgabe)\IfValueT{#1}{\ #1}}\par\nopagebreak[4]}{\par}
+% Zusammenhalten (kein Seitenumbruch mitten drin): \begin{zusammen} … \end{zusammen}
+\newenvironment{zusammen}{\par\noindent\begin{minipage}{\linewidth}}{\end{minipage}\par}
 % Teilaufgaben a), b), …
 \newlist{teilaufgaben}{enumerate}{1}
 \setlist[teilaufgaben]{label=\alph*),leftmargin=8mm,itemsep=3mm}

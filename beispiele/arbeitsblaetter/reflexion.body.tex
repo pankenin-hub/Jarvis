@@ -1,12 +1,14 @@
 % Zeichenhilfen (Spiegel liegt waagerecht, P im Ursprung, Lot nach oben)
-\newcommand{\spiegel}[1][3.6]{\fill[pattern=north east lines,pattern color=gray!70] (-#1,-0.3) rectangle (#1,0); \draw[very thick] (-#1,0)--(#1,0); \fill (0,0) circle (1.8pt); \node[below=4pt,fill=white,inner sep=1pt] at (0,0) {P};}
+\newcommand{\spiegel}[1][3.6]{\fill[pattern=north east lines,pattern color=gray!70] (-#1,-0.3) rectangle (#1,0); \draw[very thick] (-#1,0)--(#1,0); \fill (0,0) circle (1.8pt); \node[below=4pt,fill=white,inner sep=1pt] at (0,0) {P}; \node[right,font=\small] at (#1,0.15) {Spiegel};}
 \newcommand{\lot}[1][black]{\draw[dashed,thick,#1] (0,0)--(0,3.6) node[above]{Lot};}
 \tikzset{strahl/.style={thick,postaction={decorate,decoration={markings,mark=at position 0.55 with {\arrow{Stealth[length=3.2mm]}}}}}}
 \newcommand{\einfall}[2][black]{\draw[strahl,#1] (90+#2:3.8)--(0,0);}
 \newcommand{\ausfall}[2][black]{\draw[strahl,#1] (0,0)--(90-#2:3.8);}
 \newcommand{\alphabogen}[2][black]{\draw[#1] (90:1.1) arc (90:90+#2:1.1); \node[#1] at (90+#2/2:1.5) {$\alpha$};}
 \newcommand{\betabogen}[2][black]{\draw[#1] (90:1.25) arc (90:90-#2:1.25); \node[#1] at (90-#2/2:1.65) {$\beta$};}
-\newcommand{\geodreieck}{\draw[fill=cyan!8,draw=cyan!55!black] (-3,0)--(3,0)--(0,3)--cycle; \draw[cyan!55!black] (2.2,0) arc (0:180:2.2); \foreach \a in {10,20,...,170}{\draw[cyan!55!black] (\a:2.2)--(\a:2.0);} \foreach \a in {30,60,120,150}{\node[font=\tiny,cyan!40!black] at (\a:1.75) {\a};} \draw[cyan!55!black] (0,0)--(0,3);}
+% Geodreieck; optional [1] = Skala gespiegelt (für die rechte Seite vom Lot)
+\newcommand{\geodreieck}[1][0]{\draw[fill=cyan!8,fill opacity=0.85,draw=cyan!55!black] (-3,0)--(3,0)--(0,3)--cycle; \draw[cyan!55!black] (2.2,0) arc (0:180:2.2); \foreach \a in {10,20,...,170}{\draw[cyan!55!black] (\a:2.2)--(\a:2.0);} \foreach \a in {30,60,120,150}{\pgfmathtruncatemacro{\z}{#1==1 ? 180-\a : \a}\node[font=\tiny,cyan!40!black] at (\a:1.75) {\z};} \draw[cyan!55!black] (0,0)--(0,3);}
+\newcommand{\punktP}{\node[below left=2pt,fill=white,inner sep=1pt] at (0,0) {P};}
 
 \begin{aufgabe}[Das weißt du schon]
 Auf Arbeitsblatt 2 hast du gelernt: Ein Spiegel hat eine \textbf{glatte} Oberfläche.
@@ -20,7 +22,6 @@ Wohin geht das Licht nach dem Spiegel? Dafür gibt es eine feste Regel. Du brauc
 \begin{center}
 \begin{tikzpicture}[scale=0.75]
 \spiegel \lot \einfall{40} \ausfall{40} \alphabogen{40} \betabogen{40}
-\node[right] at (3.6,0.15) {Spiegel};
 \node[above left,align=right,font=\small] at (130:3.8) {einfallender\\Strahl};
 \node[above right,align=left,font=\small] at (50:3.8) {reflektierter\\Strahl};
 \end{tikzpicture}
@@ -44,7 +45,8 @@ Beide Winkel misst du immer zum \wichtig{\textbf{Lot}}, nicht zum Spiegel!
 \begin{aufgabe}[So arbeitest du mit dem Geodreieck]
 \anweisung{Lies die Schritte. Schau dir die Bilder genau an.}
 
-\textbf{\color{blau}A \quad Das Lot zeichnen}\\[1mm]
+\begin{zusammen}
+\textbf{\color{blau}A \quad Das Lot zeichnen}\\[3mm]
 \begin{minipage}[c]{0.55\linewidth}
 \begin{enumerate}[leftmargin=6mm,itemsep=0mm,label=\arabic*.]
 \item Lege das Geodreieck mit der langen Kante genau auf den Spiegel.
@@ -59,9 +61,11 @@ Beide Winkel misst du immer zum \wichtig{\textbf{Lot}}, nicht zum Spiegel!
 \node[font=\scriptsize,align=center] at (0,-0.9) {0 liegt auf P};
 \end{tikzpicture}
 \end{minipage}
+\end{zusammen}
 
 \medskip
-\textbf{\color{blau}B \quad Den Winkel messen}\\[1mm]
+\begin{zusammen}
+\textbf{\color{blau}B \quad Den Winkel messen}\\[3mm]
 \begin{minipage}[c]{0.55\linewidth}
 \begin{enumerate}[leftmargin=6mm,itemsep=0mm,label=\arabic*.]
 \item Lege die lange Kante auf das Lot. Die 0 liegt auf P.
@@ -73,14 +77,16 @@ Beide Winkel misst du immer zum \wichtig{\textbf{Lot}}, nicht zum Spiegel!
 \begin{minipage}[c]{0.4\linewidth}\centering
 \begin{tikzpicture}[scale=0.8]
 \spiegel[3.4] \lot
-\begin{scope}[rotate=90]\geodreieck\end{scope}
+\begin{scope}[rotate=90]\geodreieck\end{scope} \punktP
 \einfall{40}
 \node[font=\scriptsize,align=center,fill=white,inner sep=1pt] at (-2.4,3.4) {Hier ablesen:\\$\alpha = \SI{40}{\degree}$};
 \end{tikzpicture}
 \end{minipage}
+\end{zusammen}
 
 \medskip
-\textbf{\color{blau}C \quad Den Winkel abtragen}\\[1mm]
+\begin{zusammen}
+\textbf{\color{blau}C \quad Den Winkel abtragen}\\[3mm]
 \begin{minipage}[c]{0.55\linewidth}
 \begin{enumerate}[leftmargin=6mm,itemsep=0mm,label=\arabic*.]
 \item Lege das Geodreieck auf die andere Seite vom Lot. Lange Kante auf das Lot, 0 auf P.
@@ -92,11 +98,12 @@ Beide Winkel misst du immer zum \wichtig{\textbf{Lot}}, nicht zum Spiegel!
 \begin{minipage}[c]{0.4\linewidth}\centering
 \begin{tikzpicture}[scale=0.8]
 \spiegel[3.4] \lot
-\begin{scope}[rotate=-90]\geodreieck\end{scope}
+\begin{scope}[rotate=-90]\geodreieck[1]\end{scope} \punktP
 \einfall{40} \ausfall{40}
 \node[font=\scriptsize,fill=white,inner sep=1pt] at (2.2,3.4) {$\beta = \SI{40}{\degree}$};
 \end{tikzpicture}
 \end{minipage}
+\end{zusammen}
 \end{aufgabe}
 
 \newpage
