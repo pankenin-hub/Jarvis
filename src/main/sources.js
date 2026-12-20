@@ -176,7 +176,7 @@ function gpuInfo() {
   });
 }
 
-async function system() {
+async function system(cfg) {
   return {
     cpu: cpuLoad(),
     memUsed: os.totalmem() - os.freemem(),
@@ -184,6 +184,7 @@ async function system() {
     uptime: os.uptime(),
     gpu: await gpuInfo(),
     host: os.hostname(),
+    kosten: require('./costs').summary(cfg || {}),
   };
 }
 

@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Spracherkennung für Jarvis mit faster-whisper (auf der Grafikkarte, sonst Prozessor).
+
+Läuft dauerhaft im Hintergrund, von src/main/stt.js gestartet.
+Eingabe (stdin), je Anfrage: 4 Byte Länge (little endian) + JSON-Kopf, dann 4 Byte Länge + Audio
+  (Float32, Mono, 16 kHz). JSON-Kopf: {"prompt": "...", "hotwords": "..."} (beides optional).
+Ausgabe (stdout), je Zeile JSON: zuerst {"ready": true, ...}, dann je Anfrage {"text": "...", "ms": 123}.
+"""
+import json
+import os
+import struct
+import sys
+import time
+
+
+def cuda_lib_dirs():
+    dirs = []
+    try:
+        import nvidia.cublas.lib, nvidia.cudnn.lib  # pip-Pakete nvidia-cublas-cu12 / nvidia-cudnn-cu12
+        for mod in (nvidia.cublas.lib, nvidia.cudnn.lib):
+            dirs.append(os.path.dirname(mod.__file__))
+    except Exception:
+        pass
+    return dirs
+
+
+# Die CUDA-Bibliotheken aus der venv müssen beim Programmstart bekannt sein: einmal mit gesetztem
+# LD_LIBRARY_PATH neu starten.
+if not os.environ.get("JARVIS_STT_LD"):
+    dirs = cuda_lib_dirs()
+    if dirs:
+        env = dict(os.environ, JARVIS_STT_LD="1",
+                   LD_LIBRARY_PATH=":".join(dirs + [os.environ.get("LD_LIBRARY_PATH", "")]).strip(":"))
+        os.execve(sys.executable, [sys.executable] + sys.argv, env)
+
+import numpy as np  # noqa: E402
+from faster_whisper import WhisperModel  # noqa: E402
+
+out = sys.stdout
+log = sys.stderr
+
+
+def say(obj):
+    out.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    out.flush()
+
+
+def read_exact(n):
+    buf = b""
+    while len(buf) < n:
+        chunk = sys.stdin.buffer.read(n - len(buf))
+        if not chunk:
+            raise EOFError
+        buf += chunk
+    return buf
+
+
+def read_frame():
+    (n,) = struct.unpack("<I", read_exact(4))
+    return read_exact(n)
+
+
+def load(model_name, device, compute):
+    t = time.time()
+    m = WhisperModel(model_name, device=device, compute_type=compute,
+                     download_root=os.environ.get("JARVIS_STT_MODELS") or None)
+    # Aufwärmen, damit die erste echte Erkennung nicht langsam ist
+    list(m.transcribe(np.zeros(16000, dtype=np.float32), language="de", beam_size=1)[0])
+    return m, round((time.time() - t) * 1000)
+
+
+def main():
+    model_name = os.environ.get("JARVIS_STT_MODEL", "large-v3-turbo")
+    want = os.environ.get("JARVIS_STT_DEVICE", "auto")
+    language = os.environ.get("JARVIS_STT_LANG", "de")
+    model = None
+    tried = []
+    # GTX 1070 (Pascal) kann kein float16, aber int8 → auf der Grafikkarte int8
+    plans = [("cuda", "int8"), ("cpu", "int8")] if want == "auto" else [(want, "int8")]
+    for device, compute in plans:
+        try:
+            model, ms = load(model_name, device, compute)
+            say({"ready": True, "device": device, "compute": compute, "model": model_name, "load_ms": ms})
+            break
+        except Exception as e:  # z. B. keine passende CUDA-Bibliothek
+            tried.append(f"{device}: {e}")
+            print(f"[stt-server] {device} geht nicht: {e}", file=log, flush=True)
+    if model is None:
+        say({"ready": False, "error": " | ".join(tried)[:500]})
+        return
+
+    while True:
+        try:
+            head = json.loads(read_frame() or b"{}")
+            audio = np.frombuffer(read_frame(), dtype=np.float32)
+        except EOFError:
+            return
+        t = time.time()
+        try:
+            segments, _ = model.transcribe(
+                audio,
+                language=language,
+                beam_size=int(head.get("beam", 5)),
+                vad_filter=True,
+                condition_on_previous_text=False,
+                initial_prompt=head.get("prompt") or None,
+                hotwords=head.get("hotwords") or None,
+            )
+            text = " ".join(s.text.strip() for s in segments).strip()
+            say({"text": text, "ms": round((time.time() - t) * 1000)})
+        except Exception as e:
+            say({"error": str(e)[:300]})
+
+
+if __name__ == "__main__":
+    main()

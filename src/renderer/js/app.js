@@ -216,6 +216,12 @@ async function loadSystem() {
   let html = `<div class="row"><span>CPU</span><span>${s.cpu} %</span></div>${bar(s.cpu)}`;
   if (s.gpu) html += `<div class="row"><span>GPU · ${esc(s.gpu.name.replace(/NVIDIA GeForce /, ''))}</span><span>${s.gpu.util} % · ${s.gpu.temp} °C</span></div>${bar(s.gpu.util)}`;
   html += `<div class="row"><span>RAM</span><span>${gb(s.memUsed)} / ${gb(s.memTotal)} GB</span></div>${bar((s.memUsed / s.memTotal) * 100)}`;
+  if (s.kosten) {
+    const k = s.kosten;
+    const usd = (v) => (v < 10 ? v.toFixed(2) : v.toFixed(1)).replace('.', ',') + ' $';
+    html += `<div class="row${k.ueberLimit ? ' warn' : ''}" title="API-Kosten von Jarvis (geschätzt)"><span>Kosten heute · Monat</span><span>${usd(k.heute)} · ${usd(k.monat)}${k.limit ? ` / ${usd(k.limit)}` : ''}</span></div>`;
+    if (k.limit) html += bar(Math.min(100, (k.monat / k.limit) * 100));
+  }
   $('sys').innerHTML = html;
 }
 

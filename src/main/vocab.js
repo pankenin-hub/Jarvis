@@ -92,4 +92,8 @@ function add(config, right, wrongs = []) {
   return { datei: f, eintrag: entry };
 }
 
-module.exports = { fix, promptText, add, filePath };
+function words(config) {
+  try { return load(config).words; } catch { return []; }
+}
+
+module.exports = { fix, promptText, add, filePath, words };

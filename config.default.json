@@ -51,7 +51,9 @@
   },
   "stt": {
     "model": "onnx-community/whisper-base",
-    "language": "german"
+    "language": "german",
+    "engine": "auto",
+    "fwModel": "large-v3-turbo"
   },
   "anthropic": {
     "apiKey": "",
@@ -101,5 +103,9 @@
   },
   "cloud": {
     "remote": ""
+  },
+  "costs": {
+    "monthlyLimitUsd": 0,
+    "note": "monthlyLimitUsd > 0: Balken und Warnung im System-Feld ab diesem Monatsbetrag"
   }
 }

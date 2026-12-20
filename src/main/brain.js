@@ -9,6 +9,7 @@ const latex = require('./latex');
 const printer = require('./printer');
 const cloud = require('./cloud');
 const vocab = require('./vocab');
+const costs = require('./costs');
 let lastShownFile = null; // zuletzt im Vorschaufenster gezeigte Datei (für „druck das“)
 const agent = require('./agent');
 const spotify = require('./spotify');
@@ -42,6 +43,14 @@ function wantsStrong(text) {
   if (SHEET_WORDS.test(text) && SHEET_VERBS.test(text)) return true;
   return STRONG_PHRASES.some((r) => r.test(text));
 }
+// Kurze Sätze, die Jarvis sagt, wenn eine Antwort dauert
+const NOTICES = {
+  suche: ['Moment, ich schau nach.', 'Ich sehe kurz nach.', 'Einen Moment, ich recherchiere.'],
+  arbeit: ['Einen Moment, ich bereite das vor.', 'Kommt gleich.', 'Ich kümmere mich darum.'],
+  denken: ['Einen Moment, ich denke darüber nach.', 'Moment, ich überlege kurz.'],
+  allgemein: ['Einen Moment.', 'Moment bitte.'],
+};
+const SLOW_TOOLS = new Set(['create_worksheet', 'create_pdf', 'show_map', 'show_chart', 'use_connector', 'upload_to_cloud', 'print_document', 'browser']);
 // Zitat- und Werkzeug-Markierungen (z. B. „<cite …>“, „</parameter>“) nie anzeigen oder vorlesen.
 // Arbeitet beim Streamen: angefangene Markierungen werden zurückgehalten, bis sie zu sind.
 const MARKUP = /<\/?[a-zA-Z_][\w:-]*(?:\s[^<>]{0,160})?>|\(cite\b[^<>()]{0,160}>|\bcite index="[^"]*"\s*>?/g;
@@ -835,7 +844,15 @@ function createBrain(config, hooks) {
     memoryBlock = n ? { type: 'text', text: `Was du dir über ${config.name || 'Eric'} gemerkt hast (deine Merkzettel):\n${n}` } : null;
   }
 
+  let stopNotice = () => {};
   async function ask(text) {
+    try {
+      return await askInner(text);
+    } finally {
+      stopNotice();
+    }
+  }
+  async function askInner(text) {
     if (!conversation || Date.now() - lastActivity > IDLE_RESET_MS || messages.length > MAX_MESSAGES) newConversation();
     lastActivity = Date.now();
     memory.log(config, conversation, 'user', text);
@@ -849,7 +866,19 @@ function createBrain(config, hooks) {
     if (strong && hooks.onModel) hooks.onModel(strongModel);
 
     let answer = '';
-    const cleaner = makeCleaner((t) => hooks.onDelta(t));
+    // Sofort-Rückmeldung: Dauert es, sagt Jarvis kurz etwas („Moment, ich schau nach.“), aber nur,
+    // solange er noch nichts gesagt hat, und höchstens einmal pro Frage.
+    let spoke = false;
+    let noticed = false;
+    const notice = (kind) => {
+      if (spoke || noticed || !hooks.onNotice) return;
+      noticed = true;
+      const list = NOTICES[kind] || NOTICES.allgemein;
+      hooks.onNotice(list[Math.floor(Math.random() * list.length)]);
+    };
+    const noticeTimer = setTimeout(() => notice(strong ? 'denken' : 'allgemein'), strong ? 1500 : 4000);
+    stopNotice = () => { clearTimeout(noticeTimer); noticed = true; };
+    const cleaner = makeCleaner((t) => { if (t && t.trim()) spoke = true; hooks.onDelta(t); });
     const started = Date.now();
     let timeNote = false;
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
@@ -880,6 +909,9 @@ function createBrain(config, hooks) {
           ...extra,
         });
         stream.on('text', (delta) => cleaner.push(delta));
+        stream.on('streamEvent', (e) => {
+          if (e.type === 'content_block_start' && e.content_block && e.content_block.type === 'server_tool_use') notice('suche');
+        });
         msg = await stream.finalMessage();
       } catch (err) {
         // Abgelehnte Anfrage: Gespräch neu beginnen, damit die nächste Frage wieder klappt
@@ -890,6 +922,7 @@ function createBrain(config, hooks) {
         throw err;
       }
 
+      costs.record(msg.model, msg.usage);
       // Fehler der Server-Werkzeuge (Websuche/Webabruf) ins Protokoll, z. B. max_uses_exceeded
       for (const b of msg.content) {
         const c = b && b.content;
@@ -920,6 +953,7 @@ function createBrain(config, hooks) {
       for (const block of msg.content) {
         if (block.type !== 'tool_use') continue;
         hooks.onTool(block.name, block.input);
+        if (SLOW_TOOLS.has(block.name)) notice('arbeit');
         if (block.name === 'think_harder') {
           const already = strong;
           if (!strong && hooks.onModel) hooks.onModel(strongModel);

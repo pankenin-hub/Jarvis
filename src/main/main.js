@@ -96,7 +96,7 @@ app.whenReady().then(() => {
   ipcMain.handle('data:bitcoin', () => sources.bitcoin(config));
   ipcMain.handle('data:news', () => sources.news(config));
   ipcMain.handle('data:calendar', () => sources.calendar(config));
-  ipcMain.handle('data:system', () => sources.system());
+  ipcMain.handle('data:system', () => sources.system(config));
   // Spotify-Widget: was läuft gerade (Cover als data:-URL, weil das HUD keine fremden Bilder lädt)
   const artCache = new Map();
   let ctxName = { uri: '', name: null, at: 0 };
@@ -150,6 +150,8 @@ app.whenReady().then(() => {
       if (speaker) speaker.push(t);
     },
     onTool: (name, input) => send('brain:tool', name, input),
+    // Kurzer Zwischensatz, wenn eine Antwort dauert (nur gesprochen, nicht Teil der Antwort)
+    onNotice: (t) => { if (speaker) { console.log('[Jarvis] Zwischensatz:', t); speaker.push(`${t} `); } },
     onTheme: (theme) => send('ui:theme', theme),
     onPins: (p) => send('ui:pins', p),
     onPreview: (p) => {

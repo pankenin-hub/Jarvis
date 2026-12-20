@@ -150,6 +150,7 @@ async function learn(client, config, model, question, answer) {
     system: LEARN_PROMPT.replaceAll('{NAME}', config.name || 'Eric'),
     messages: [{ role: 'user', content: `<merkzettel>\n${notes(config) || '(noch leer)'}\n</merkzettel>\n<austausch>\n${config.name || 'Eric'}: ${question}\nJarvis: ${answer}\n</austausch>` }],
   });
+  require('./costs').record(msg.model, msg.usage);
   const text = msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
   const json = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
   let data;

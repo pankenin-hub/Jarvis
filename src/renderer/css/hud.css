@@ -87,6 +87,7 @@ body[data-theme='holo'] .panel { border-left: var(--edge); }
 .spark polyline { stroke: var(--accent); }
 
 .row { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; line-height: 24px; }
+.row.warn span:last-child { color: #ff9a3c; font-weight: 600; }
 .row span:first-child { color: var(--muted); }
 .bar { height: 6px; border-radius: 3px; background: var(--line); margin: 2px 0 6px; overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.8s; }
