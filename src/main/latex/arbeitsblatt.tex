@@ -1,55 +1,98 @@
-% Jarvis-Vorlage für Arbeitsblätter (vorläufig, wird an Erics Referenzblätter angepasst).
-% Die Platzhalter in doppelten spitzen Klammern füllt Jarvis (Fach, Thema, Klasse, Pakete, Inhalt).
-% Lösungsversion: \loesungentrue (setzt Jarvis automatisch für das Lösungsblatt).
-\documentclass[11pt,a4paper,parskip=half]{scrartcl}
+% Jarvis-Vorlage für Arbeitsblätter nach Erics Stil („_Stil Arbeitsblätter.md“ im Vault):
+% Calibri/Carlito 14 pt, viel Weißraum, Titel blau, Kopfzeile „Fach – Thema“, Fußzeile rechts,
+% Fach-Bild oben rechts (wird mit höherer Klasse kleiner). Die Platzhalter füllt Jarvis.
+% Lösungsfassung: der Schalter unter \newif\ifloesungen (setzt Jarvis automatisch).
+\documentclass[fontsize=14pt,a4paper,parskip=half-]{scrartcl}
 \usepackage[ngerman]{babel}
 \usepackage[T1]{fontenc}
-\IfFileExists{tgheros.sty}{\usepackage{tgheros}\renewcommand{\familydefault}{\sfdefault}}{\usepackage{lmodern}}
-\usepackage{microtype}
-\usepackage[top=18mm,bottom=20mm,left=20mm,right=18mm,headheight=14mm,headsep=6mm]{geometry}
+\IfFileExists{carlito.sty}{\usepackage[sfdefault,lf]{carlito}}{\IfFileExists{tgheros.sty}{\usepackage{tgheros}\renewcommand{\familydefault}{\sfdefault}}{}}
 \usepackage{amsmath,amssymb}
+% Formeln in derselben Schrift wie der Text (sonst stehen sie in Serifen da)
+\IfFileExists{mathastext.sty}{\usepackage[italic,defaultmathsizes]{mathastext}}{}
+\usepackage{microtype}
+\usepackage[top=20mm,bottom=22mm,left=25mm,right=25mm,headheight=8mm,headsep=8mm,footskip=12mm]{geometry}
+\usepackage{setspace}
+\setstretch{1.3}
 \usepackage{xcolor,graphicx,enumitem,tabularx,array,multicol}
 \usepackage[most]{tcolorbox}
 \usepackage{tikz,pgfplots}
 \pgfplotsset{compat=newest}
-\usetikzlibrary{arrows.meta,calc,patterns,positioning}
-\IfFileExists{siunitx.sty}{\usepackage{siunitx}\sisetup{locale=DE}}{}
+\usetikzlibrary{arrows.meta,calc,patterns,positioning,angles,quotes,decorations.markings}
+\IfFileExists{siunitx.sty}{\usepackage{siunitx}\sisetup{locale=DE,mode=match,reset-math-version=false,reset-text-family=false}}{}
 \IfFileExists{mhchem.sty}{\usepackage[version=4]{mhchem}}{}
-\usepackage[automark]{scrlayer-scrpage}
+\IfFileExists{circuitikz.sty}{\usepackage[european,straightvoltages]{circuitikz}}{}
+\usepackage{scrlayer-scrpage}
 <<PAKETE>>
 
-\definecolor{akzent}{HTML}{1F4E8C}
-\definecolor{loesung}{HTML}{C0392B}
+% Farben aus Erics Blättern
+\definecolor{blau}{HTML}{0070C0}
+\definecolor{lila}{HTML}{7030A0}
+\definecolor{rot}{HTML}{FF0000}
+\definecolor{grau}{HTML}{7F7F7F}
+\definecolor{hellgrau}{HTML}{AEAAAA}
+\definecolor{hellblau}{HTML}{5B9BD5}
+\definecolor{loesung}{HTML}{C00000}
+\colorlet{titelfarbe}{<<TITELFARBE>>}
 \newif\ifloesungen
 <<LOESUNGSSCHALTER>>
 
-% Kopfzeile: Fach · Thema | Name, Klasse, Datum
+% Kopfzeile links „Fach – Thema“, Fußzeile rechts (Calibri 11 pt, schwarz)
 \clearpairofpagestyles
-\ihead{\small\textbf{\color{akzent}<<FACH>>}\ifloesungen\ \textcolor{loesung}{(Lösungen)}\fi}
-\ohead{\small Name: \rule{38mm}{0.4pt}\quad Klasse: <<KLASSE>>\quad Datum: \rule{22mm}{0.4pt}}
-\cfoot{\small\thepage}
-\setkomafont{pageheadfoot}{\normalfont}
+\setkomafont{pageheadfoot}{\normalfont\fontsize{11}{13}\selectfont}
+\ihead{<<KOPF>>\ifloesungen\ \textcolor{loesung}{– Lösung}\fi}
+\ofoot{<<FUSS>>}
+\pagestyle{scrheadings}
 
-% Titel des Blatts
-\newcommand{\blatttitel}[1]{%
-  \begin{tcolorbox}[colback=akzent!6,colframe=akzent,boxrule=0.8pt,arc=2mm,left=4mm,right=4mm,top=2mm,bottom=2mm]
-  {\Large\bfseries #1}
-  \end{tcolorbox}}
+% Titel (Bold, groß, blau) mit Fach-Bild oben rechts
+\newcommand{\untertitel}{}
+\newcommand{\titeltext}[1]{{\setstretch{1}\fontsize{32}{38}\selectfont\bfseries\color{titelfarbe}#1\par}%
+  \ifx\untertitel\empty\else\smallskip{\setstretch{1}\fontsize{16}{20}\selectfont\color{titelfarbe}\untertitel\par}\fi}
+\newcommand{\blatttitel}[2]{% #1 Titel, #2 Bild (leer = keins)
+  \noindent
+  \if\relax\detokenize{#2}\relax
+    \titeltext{#1}%
+  \else
+    \begin{minipage}[t]{\dimexpr\linewidth-\bildbreite-5mm}\vspace{0pt}\raggedright
+      \titeltext{#1}%
+    \end{minipage}\hfill
+    \begin{minipage}[t]{\bildbreite}\vspace{0pt}\includegraphics[width=\linewidth]{#2}\end{minipage}%
+  \fi
+  \par\bigskip}
+\newlength{\bildbreite}
 
-% Aufgaben: \begin{aufgabe}[Punkte] … \end{aufgabe}
+% Aufgaben „1)“ fett und blau, optional mit Überschrift: \begin{aufgabe}[Überschrift] … \end{aufgabe}
 \newcounter{aufgabe}
 \NewDocumentEnvironment{aufgabe}{o}{%
   \refstepcounter{aufgabe}\par\medskip
-  \noindent{\color{akzent}\bfseries Aufgabe \theaufgabe}\IfValueT{#1}{\hfill\small(#1~P.)}\par\nopagebreak[4]}{\par}
-
-% Schreiblinien, Kästchen, Lösungen
-\newcommand{\linien}[1]{\par\vspace{2mm}\foreach \i in {1,...,#1}{\noindent\rule{\linewidth}{0.3pt}\par\vspace{7mm}}}
+  \noindent{\fontsize{18}{22}\selectfont\bfseries\color{blau}\theaufgabe)\IfValueT{#1}{\ #1}}\par\nopagebreak[4]}{\par}
+% Teilaufgaben a), b), …
+\newlist{teilaufgaben}{enumerate}{1}
+\setlist[teilaufgaben]{label=\alph*),leftmargin=8mm,itemsep=3mm}
+% Arbeitsanweisung 12 pt kursiv
+\newcommand{\anweisung}[1]{{\fontsize{12}{16}\selectfont\itshape #1\par}}
+% Schlüsselwort rot, Frage hellblau kursiv
+\newcommand{\wichtig}[1]{\textcolor{rot}{#1}}
+\newcommand{\frage}[1]{{\color{hellblau}\itshape #1}}
+% Lückentext: \luecke{Lösung} oder mit Anfangsbuchstaben \luecke[Ex]{Experiment} (Lösung = ganzes Wort)
+\newcommand{\luecke}[2][]{\ifloesungen\underline{\textcolor{loesung}{#2}}\else#1\rule[-0.6ex]{35mm}{0.4pt}\fi}
+% Wortspeicher grau in eckigen Klammern: \wortspeicher{Wort1 \quad Wort2 \quad …}
+\newcommand{\wortspeicher}[1]{\par{\color{grau}[\,#1\,]}\par}
+% Merke-/Infokasten im Notizzettel-Stil
+\newtcolorbox{merke}[1][Merke]{enhanced,colback=yellow!10,colframe=yellow!45!orange!60,boxrule=0.6pt,arc=1mm,
+  drop shadow southeast,fonttitle=\bfseries,coltitle=black,colbacktitle=yellow!30,title={#1},left=3mm,right=3mm}
+% Ankreuzen: \ankreuzen{Text} bzw. \ankreuzen*{richtige Antwort} (in der Lösung rot angekreuzt)
+\NewDocumentCommand{\ankreuzen}{s m}{\par\noindent\IfBooleanTF{#1}{\ifloesungen\textcolor{loesung}{$\boxtimes$}\else$\square$\fi}{$\square$}\ #2\par}
+% Schreiblinien, Kästchen, Zeichenfeld, Lösungen
+\newcommand{\linien}[1]{\par\vspace{3mm}\foreach \i in {1,...,#1}{\noindent\rule{\linewidth}{0.3pt}\par\vspace{9mm}}}
 \newcommand{\kaestchen}[1]{\par\noindent\begin{tikzpicture}\draw[step=5mm,gray!45,very thin](0,0)grid(\linewidth,#1);\end{tikzpicture}\par}
+\newcommand{\zeichenfeld}[1]{\par\noindent\begin{tikzpicture}\draw[gray!70,rounded corners=1mm](0,0)rectangle(\linewidth,#1);\end{tikzpicture}\par}
 \newcommand{\loesung}[1]{\ifloesungen\par{\color{loesung}\textbf{Lösung:} #1}\par\fi}
-% Platz zum Schreiben, der in der Lösungsversion durch die Lösung ersetzt wird
+\newcommand{\nurloesung}[1]{\ifloesungen#1\fi}
 \newcommand{\antwort}[2]{\ifloesungen\par{\color{loesung}#2}\par\else\linien{#1}\fi}
 
 \begin{document}
-\blatttitel{<<THEMA>>}
+\setlength{\bildbreite}{<<BILDBREITE>>}
+\renewcommand{\untertitel}{<<UNTERTITEL>>}
+\blatttitel{<<THEMA>>}{<<BILD>>}
 <<INHALT>>
 \end{document}

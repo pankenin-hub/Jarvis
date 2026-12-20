@@ -1,0 +1,183 @@
+% Zeichenhilfen (Spiegel liegt waagerecht, P im Ursprung, Lot nach oben)
+\newcommand{\spiegel}[1][3.6]{\fill[pattern=north east lines,pattern color=gray!70] (-#1,-0.3) rectangle (#1,0); \draw[very thick] (-#1,0)--(#1,0); \fill (0,0) circle (1.8pt); \node[below=4pt,fill=white,inner sep=1pt] at (0,0) {P};}
+\newcommand{\lot}[1][black]{\draw[dashed,thick,#1] (0,0)--(0,3.6) node[above]{Lot};}
+\tikzset{strahl/.style={thick,postaction={decorate,decoration={markings,mark=at position 0.55 with {\arrow{Stealth[length=3.2mm]}}}}}}
+\newcommand{\einfall}[2][black]{\draw[strahl,#1] (90+#2:3.8)--(0,0);}
+\newcommand{\ausfall}[2][black]{\draw[strahl,#1] (0,0)--(90-#2:3.8);}
+\newcommand{\alphabogen}[2][black]{\draw[#1] (90:1.1) arc (90:90+#2:1.1); \node[#1] at (90+#2/2:1.5) {$\alpha$};}
+\newcommand{\betabogen}[2][black]{\draw[#1] (90:1.25) arc (90:90-#2:1.25); \node[#1] at (90-#2/2:1.65) {$\beta$};}
+\newcommand{\geodreieck}{\draw[fill=cyan!8,draw=cyan!55!black] (-3,0)--(3,0)--(0,3)--cycle; \draw[cyan!55!black] (2.2,0) arc (0:180:2.2); \foreach \a in {10,20,...,170}{\draw[cyan!55!black] (\a:2.2)--(\a:2.0);} \foreach \a in {30,60,120,150}{\node[font=\tiny,cyan!40!black] at (\a:1.75) {\a};} \draw[cyan!55!black] (0,0)--(0,3);}
+
+\begin{aufgabe}[Das weißt du schon]
+Auf Arbeitsblatt 2 hast du gelernt: Ein Spiegel hat eine \textbf{glatte} Oberfläche.
+Er wirft das Licht in \textbf{eine bestimmte} Richtung zurück. Das nennt man \wichtig{\textbf{Reflexion}}.
+Im Experiment habt ihr den Laserstrahl mit Spiegeln ans Ziel gelenkt.
+\end{aufgabe}
+
+\begin{aufgabe}[Das Reflexionsgesetz]
+Wohin geht das Licht nach dem Spiegel? Dafür gibt es eine feste Regel. Du brauchst diese Wörter:
+
+\begin{center}
+\begin{tikzpicture}[scale=0.75]
+\spiegel \lot \einfall{40} \ausfall{40} \alphabogen{40} \betabogen{40}
+\node[right] at (3.6,0.15) {Spiegel};
+\node[above left,align=right,font=\small] at (130:3.8) {einfallender\\Strahl};
+\node[above right,align=left,font=\small] at (50:3.8) {reflektierter\\Strahl};
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}[leftmargin=6mm,itemsep=0mm,topsep=0mm]
+\item Das \textbf{Lot} steht \textbf{senkrecht} (\SI{90}{\degree}) auf dem Spiegel. Wir zeichnen es \textbf{gestrichelt}.
+\item Der \textbf{einfallende Strahl} kommt zum Spiegel. Der \textbf{reflektierte Strahl} geht vom Spiegel weg. Achte auf die Pfeile!
+\item \textbf{Einfallswinkel $\alpha$} (Alpha): der Winkel zwischen einfallendem Strahl und Lot.
+\item \textbf{Ausfallswinkel $\beta$} (Beta): der Winkel zwischen reflektiertem Strahl und Lot.
+\end{itemize}
+
+\begin{merke}[Merke: Das Reflexionsgesetz]
+\centering{\large\textbf{Einfallswinkel = Ausfallswinkel \quad ($\alpha = \beta$)}}\par
+\raggedright Beide Winkel sind immer gleich groß.\\
+Beide Winkel misst du immer zum \wichtig{\textbf{Lot}}, nicht zum Spiegel!
+\end{merke}
+\end{aufgabe}
+
+\newpage
+\begin{aufgabe}[So arbeitest du mit dem Geodreieck]
+\anweisung{Lies die Schritte. Schau dir die Bilder genau an.}
+
+\textbf{\color{blau}A \quad Das Lot zeichnen}\\[1mm]
+\begin{minipage}[c]{0.55\linewidth}
+\begin{enumerate}[leftmargin=6mm,itemsep=0mm,label=\arabic*.]
+\item Lege das Geodreieck mit der langen Kante genau auf den Spiegel.
+\item Schiebe es, bis die 0 genau auf dem Punkt P liegt.
+\item Mache oben an der Mittellinie einen kleinen Punkt.
+\item Nimm das Geodreieck weg. Verbinde P und den Punkt gestrichelt. Das ist das Lot.
+\end{enumerate}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.4\linewidth}\centering
+\begin{tikzpicture}[scale=0.8]
+\spiegel[3.4] \geodreieck \fill (0,3) circle (2pt);
+\node[font=\scriptsize,align=center] at (0,-0.9) {0 liegt auf P};
+\end{tikzpicture}
+\end{minipage}
+
+\medskip
+\textbf{\color{blau}B \quad Den Winkel messen}\\[1mm]
+\begin{minipage}[c]{0.55\linewidth}
+\begin{enumerate}[leftmargin=6mm,itemsep=0mm,label=\arabic*.]
+\item Lege die lange Kante auf das Lot. Die 0 liegt auf P.
+\item Das Geodreieck liegt auf der Seite vom Strahl.
+\item Suche die Stelle, wo der Strahl die Skala kreuzt.
+\item Lies die Zahl ab. Zähle vom Lot aus: 0, 10, 20, 30 \dots
+\end{enumerate}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.4\linewidth}\centering
+\begin{tikzpicture}[scale=0.8]
+\spiegel[3.4] \lot
+\begin{scope}[rotate=90]\geodreieck\end{scope}
+\einfall{40}
+\node[font=\scriptsize,align=center,fill=white,inner sep=1pt] at (-2.4,3.4) {Hier ablesen:\\$\alpha = \SI{40}{\degree}$};
+\end{tikzpicture}
+\end{minipage}
+
+\medskip
+\textbf{\color{blau}C \quad Den Winkel abtragen}\\[1mm]
+\begin{minipage}[c]{0.55\linewidth}
+\begin{enumerate}[leftmargin=6mm,itemsep=0mm,label=\arabic*.]
+\item Lege das Geodreieck auf die andere Seite vom Lot. Lange Kante auf das Lot, 0 auf P.
+\item Suche die gleiche Zahl auf der Skala. Mache dort einen Punkt.
+\item Verbinde P und den Punkt mit dem Lineal. Zeichne den Pfeil vom Spiegel weg.
+\item Zeichne die Winkelbögen. Schreibe $\alpha$ und $\beta$ dazu.
+\end{enumerate}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.4\linewidth}\centering
+\begin{tikzpicture}[scale=0.8]
+\spiegel[3.4] \lot
+\begin{scope}[rotate=-90]\geodreieck\end{scope}
+\einfall{40} \ausfall{40}
+\node[font=\scriptsize,fill=white,inner sep=1pt] at (2.2,3.4) {$\beta = \SI{40}{\degree}$};
+\end{tikzpicture}
+\end{minipage}
+\end{aufgabe}
+
+\newpage
+\begin{aufgabe}[Übung 1: Lot und Einfallswinkel sind gegeben]
+\anweisung{Zeichne den reflektierten Strahl mit Pfeil. Benutze Schritt C. Schreibe $\beta$ auf.}
+\foreach \w/\t in {37/a, 18/b, 62/c}{%
+\par\medskip\noindent\textbf{\t)}\hspace{3mm}%
+\begin{tikzpicture}[scale=0.9,baseline=(current bounding box.center)]
+\spiegel \lot \einfall{\w} \alphabogen{\w}
+\nurloesung{\ausfall[loesung]{\w} \betabogen[loesung]{\w}}
+\end{tikzpicture}\hfill
+\begin{tabular}{l}$\alpha = \SI{\w}{\degree}$\\[3mm] $\beta = $ \ifloesungen\textcolor{loesung}{\SI{\w}{\degree}}\else\rule{12mm}{0.4pt}\,°\fi\end{tabular}\par}
+\end{aufgabe}
+
+\newpage
+\begin{aufgabe}[Übung 2: Nur der einfallende Strahl ist gegeben]
+\anweisung{Zeichne zuerst das Lot (Schritt A). Miss dann $\alpha$ (Schritt B). Zeichne zum Schluss den reflektierten Strahl (Schritt C).}
+\foreach \w/\t in {50/a, 25/b}{%
+\par\medskip\noindent\textbf{\t)}\hspace{3mm}%
+\begin{tikzpicture}[scale=0.9,baseline=(current bounding box.center)]
+\spiegel \einfall{\w} \path (0,4.1);
+\nurloesung{\lot[loesung] \alphabogen[loesung]{\w} \ausfall[loesung]{\w} \betabogen[loesung]{\w}}
+\end{tikzpicture}\hfill
+\begin{tabular}{l}$\alpha = $ \ifloesungen\textcolor{loesung}{\SI{\w}{\degree}}\else\rule{12mm}{0.4pt}\,°\fi\\[3mm] $\beta = $ \ifloesungen\textcolor{loesung}{\SI{\w}{\degree}}\else\rule{12mm}{0.4pt}\,°\fi\end{tabular}\par}
+
+\begin{merke}[Tipp]
+Ohne Lot kannst du keinen Winkel messen. Darum zeichnest du immer \textbf{zuerst das Lot}.
+\end{merke}
+\end{aufgabe}
+
+\newpage
+\begin{aufgabe}[Übung 3: Jetzt rückwärts!]
+\anweisung{Der reflektierte Strahl und das Lot sind gegeben. Miss $\beta$. Zeichne den einfallenden Strahl. Der Pfeil zeigt zum Spiegel.}
+\par\medskip\noindent\textbf{a)}\hspace{3mm}%
+\begin{tikzpicture}[scale=0.9,baseline=(current bounding box.center)]
+\spiegel \lot \ausfall{30}
+\nurloesung{\betabogen[loesung]{30} \einfall[loesung]{30} \alphabogen[loesung]{30}}
+\end{tikzpicture}\hfill
+\begin{tabular}{l}$\beta = $ \ifloesungen\textcolor{loesung}{\SI{30}{\degree}}\else\rule{12mm}{0.4pt}\,°\fi\\[3mm] $\alpha = $ \ifloesungen\textcolor{loesung}{\SI{30}{\degree}}\else\rule{12mm}{0.4pt}\,°\fi\end{tabular}
+\end{aufgabe}
+
+\begin{aufgabe}[Übung 4: Für Profis]
+\anweisung{Nur der reflektierte Strahl ist gegeben. Zeichne das Lot. Miss $\beta$. Zeichne den einfallenden Strahl.}
+\par\medskip\noindent\textbf{a)}\hspace{3mm}%
+\begin{tikzpicture}[scale=0.9,baseline=(current bounding box.center)]
+\spiegel \ausfall{55} \path (0,4.1);
+\nurloesung{\lot[loesung] \betabogen[loesung]{55} \einfall[loesung]{55} \alphabogen[loesung]{55}}
+\end{tikzpicture}\hfill
+\begin{tabular}{l}$\beta = $ \ifloesungen\textcolor{loesung}{\SI{55}{\degree}}\else\rule{12mm}{0.4pt}\,°\fi\\[3mm] $\alpha = $ \ifloesungen\textcolor{loesung}{\SI{55}{\degree}}\else\rule{12mm}{0.4pt}\,°\fi\end{tabular}
+
+\begin{merke}[Kontrolliere jede Zeichnung]
+\ankreuzen{Das Lot ist gestrichelt und steht senkrecht auf dem Spiegel.}
+\ankreuzen{Beide Strahlen haben einen Pfeil in die richtige Richtung.}
+\ankreuzen{$\alpha$ und $\beta$ sind mit einem Bogen eingezeichnet.}
+\ankreuzen{$\alpha$ und $\beta$ sind gleich groß.}
+\end{merke}
+\end{aufgabe}
+
+\newpage
+\begin{aufgabe}[Übung 5: Finde den Fehler!]
+\anweisung{Miss $\alpha$ und $\beta$. Ist die Reflexion richtig gezeichnet? Kreuze an.}
+\par\medskip\noindent\textbf{a)}\hspace{3mm}%
+\begin{tikzpicture}[scale=0.8,baseline=(current bounding box.center)]
+\spiegel \lot \einfall{35} \ausfall{55} \alphabogen{35} \betabogen{55}
+\end{tikzpicture}\hfill
+\begin{minipage}{45mm}\ankreuzen{richtig}\ankreuzen*{falsch}\nurloesung{\textcolor{loesung}{\small $\alpha = \SI{35}{\degree}$, $\beta = \SI{55}{\degree}$}}\end{minipage}
+
+\par\medskip\noindent\textbf{b)}\hspace{3mm}%
+\begin{tikzpicture}[scale=0.8,baseline=(current bounding box.center)]
+\spiegel \lot \einfall{45} \ausfall{45} \alphabogen{45} \betabogen{45}
+\end{tikzpicture}\hfill
+\begin{minipage}{45mm}\ankreuzen*{richtig}\ankreuzen{falsch}\nurloesung{\textcolor{loesung}{\small $\alpha = \beta = \SI{45}{\degree}$}}\end{minipage}
+\end{aufgabe}
+
+\begin{aufgabe}[Übung 6: Das habe ich gelernt]
+\anweisung{Fülle die Lücken im Text! Nutze den Wortspeicher.}
+Ein Spiegel wirft das Licht zurück. Das nennt man \luecke{Reflexion}.
+Das \luecke{Lot} steht senkrecht auf dem Spiegel.
+Der Winkel zwischen einfallendem Strahl und Lot heißt \luecke{Einfallswinkel}.
+Der Winkel zwischen reflektiertem Strahl und Lot heißt \luecke{Ausfallswinkel}.
+Beide Winkel sind immer \luecke{gleich} groß.
+Die Winkel messe ich mit dem \luecke{Geodreieck}.
+\wortspeicher{Lot \quad gleich \quad Einfallswinkel \quad Geodreieck \quad Reflexion \quad Ausfallswinkel}
+\end{aufgabe}

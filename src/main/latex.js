@@ -16,17 +16,53 @@ const FORBIDDEN = /\\(write18|immediate|openout|openin|input\s*\{?\s*[/~.]|inclu
 
 const esc = (s) => String(s || '').replace(/[\\{}$&#^_%~]/g, (c) => ({ '\\': '\\textbackslash{}', '~': '\\textasciitilde{}', '^': '\\textasciicircum{}' }[c] || '\\' + c));
 
-function buildSource({ fach, thema, klasse, body, preamble }, solutions) {
+// Fach-Bild oben rechts: wird mit höherer Klasse kleiner (Kl. 6 groß … ab Kl. 9 klein)
+const BILD_BREITE = { 5: 95, 6: 95, 7: 75, 8: 55 };
+const FACH_BILD = { physik: 'physik-symbol.png', chemie: 'chemie-symbol-glaeser.png' };
+const IMG_OK = /^[\w.\- äöüÄÖÜß]+\.(png|jpe?g|pdf)$/i;
+function defaultImagesDir() { return path.join(os.homedir(), 'Jarvis', 'Vorlagen-Bilder'); }
+
+// bild: undefined/"fach" = Fach-Bild, "keins", oder Dateiname aus dem Bilder-Ordner (Themenbild)
+function chooseImage({ fach, klasse, bild }, imagesDir = defaultImagesDir()) {
+  if (bild === 'keins') return null;
+  const file = bild && bild !== 'fach' ? path.basename(String(bild)) : FACH_BILD[String(fach || '').trim().toLowerCase()];
+  if (!file || !IMG_OK.test(file)) return null;
+  const abs = path.join(imagesDir, file);
+  if (!fs.existsSync(abs)) return null;
+  const k = parseInt(String(klasse || '').match(/\d+/)?.[0] || '0', 10);
+  const mm = k ? BILD_BREITE[k] || (k < 5 ? 95 : 40) : 60;
+  return { file, abs, mm };
+}
+
+function buildSource({ fach, thema, untertitel, einheit, klasse, body, preamble, leistungskontrolle, bild }, solutions, opts = {}) {
   const extra = String(preamble || '').split('\n').filter((l) => l.trim());
   const bad = extra.find((l) => !PREAMBLE_OK.test(l));
   if (bad) throw new Error(`Diese Präambel-Zeile ist nicht erlaubt: ${bad.trim().slice(0, 80)}`);
+  const img = chooseImage({ fach, klasse, bild }, opts.imagesDir || defaultImagesDir());
+  const f = esc(fach || ''), t = esc(thema || '');
+  const k = einheit ? esc(einheit) : t; // Kopfzeile: Fach – Einheit (sonst Thema)
+  const kopf = leistungskontrolle ? `${f} – Leistungskontrolle „${k}“` : (k ? `${f} – ${k}` : f);
   return fs.readFileSync(TEMPLATE, 'utf8')
     .replace('<<PAKETE>>', () => extra.join('\n'))
     .replace('<<LOESUNGSSCHALTER>>', () => (solutions ? '\\loesungentrue' : '\\loesungenfalse'))
-    .replace('<<FACH>>', () => esc(fach || ''))
-    .replace('<<KLASSE>>', () => (klasse ? esc(klasse) : '\\rule{12mm}{0.4pt}'))
-    .replace('<<THEMA>>', () => esc(thema || ''))
+    .replace('<<TITELFARBE>>', () => (leistungskontrolle ? 'lila' : 'blau'))
+    .replace('<<KOPF>>', () => kopf)
+    .replace('<<FUSS>>', () => esc(opts.footer || ''))
+    .replace('<<BILDBREITE>>', () => `${img ? img.mm : 0}mm`)
+    .replace('<<BILD>>', () => (img ? img.file : ''))
+    .replace('<<UNTERTITEL>>', () => esc(untertitel || ''))
+    .replace('<<THEMA>>', () => t)
     .replace('<<INHALT>>', () => body);
+}
+
+// Bilder, die eine .tex-Quelle per \includegraphics{Name} nutzt und die im Bilder-Ordner liegen
+// (nur einfache Dateinamen; sie werden in den Arbeitsordner kopiert)
+function assetsFor(source, imagesDir = defaultImagesDir()) {
+  const names = new Set();
+  for (const m of source.matchAll(/\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}/g)) names.add(m[1].trim());
+  const tm = source.match(/\\blatttitel\{[^]*?\}\{([^}]*)\}/);
+  if (tm && tm[1].trim()) names.add(tm[1].trim());
+  return [...names].filter((n) => IMG_OK.test(n) && fs.existsSync(path.join(imagesDir, n))).map((n) => path.join(imagesDir, n));
 }
 
 // Bei einer vollständigen .tex-Quelle (Bearbeitung eines vorhandenen Blatts) den Lösungsschalter setzen
@@ -55,9 +91,10 @@ function logExcerpt(log) {
   return (out.length ? out : lines.slice(-25)).join('\n').slice(0, 1800);
 }
 
-function compile(source, timeoutMs = 90000) {
+function compile(source, { assets = [], timeoutMs = 90000 } = {}) {
   check(source);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-latex-'));
+  for (const a of assets) fs.copyFileSync(a, path.join(dir, path.basename(a)));
   const tex = path.join(dir, 'blatt.tex');
   fs.writeFileSync(tex, source);
   // openin/openout_any=p: TeX darf nur im Arbeitsordner lesen/schreiben (keine Pfade nach außen)
@@ -79,4 +116,4 @@ function compile(source, timeoutMs = 90000) {
   });
 }
 
-module.exports = { buildSource, withSolutions, compile, check };
+module.exports = { buildSource, withSolutions, compile, check, assetsFor, chooseImage };

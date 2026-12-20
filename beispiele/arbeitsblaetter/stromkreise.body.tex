@@ -1,0 +1,147 @@
+% Schaltzeichen-Helfer: Lautsprecher und Handy (Ladegerät) als Kasten mit Zusatz, auf waagerechten Leitungen
+\ctikzset{bipoles/length=1.3cm, bipoles/generic/width=0.7, bipoles/generic/height=0.32}
+\newcommand{\lstrichter}[1]{\draw[thick] (#1.north west) -- ++(-0.18,0.32) -- ($(#1.north east)+(0.18,0.32)$) -- (#1.north east);}
+\newcommand{\handybild}[1]{\draw[thick,rounded corners=1pt] ($(#1.north)+(-0.14,0.12)$) rectangle ++(0.28,0.5); \fill ($(#1.north)+(0,0.18)$) circle (0.8pt);}
+\newcommand{\jn}[1]{\ifloesungen\ifnum#1=1 \tikz[baseline]\node[draw=loesung,rounded corners=5pt,inner sep=1.5pt,anchor=base]{ja};\quad nein\else ja\quad\tikz[baseline]\node[draw=loesung,rounded corners=5pt,inner sep=1.5pt,anchor=base]{nein};\fi\else ja\quad nein\fi}
+
+\begin{aufgabe}[Neue Verbraucher]
+Auf dem letzten Arbeitsblatt hattest du nur Lampen. Es gibt aber viele \wichtig{Verbraucher}:
+Ein Verbraucher braucht Strom, damit er arbeitet.
+
+\anweisung{Schreibe den richtigen Namen unter das Schaltzeichen. Nutze den Wortspeicher.}
+
+\begin{center}
+\begin{tabular}{*{4}{>{\centering\arraybackslash}p{33mm}}}
+\begin{circuitikz}[baseline=0,scale=1.25,transform shape]\draw (0,0) to[lamp] (2,0);\end{circuitikz} &
+\begin{circuitikz}[baseline=0,scale=1.25,transform shape]\draw (0,0) to[generic,n=a] (2,0); \lstrichter{a}\end{circuitikz} &
+\begin{circuitikz}[baseline=0,scale=1.25,transform shape]\draw (0,0) to[Telmech=M] (2,0);\end{circuitikz} &
+\begin{circuitikz}[baseline=0,scale=1.25,transform shape]\draw (0,0) to[generic,n=b] (2,0); \handybild{b}\end{circuitikz} \\[4mm]
+\luecke{Lampe} & \luecke{Lautsprecher} & \luecke{Ventilator} & \luecke{Handy}
+\end{tabular}
+\end{center}
+\wortspeicher{Ventilator (Motor) \quad Handy (zum Laden) \quad Lampe \quad Lautsprecher}
+\end{aufgabe}
+
+\begin{merke}[Merke: Zwei Arten von Schaltungen]
+\begin{minipage}[t]{0.48\linewidth}
+\textbf{\color{blau}Reihenschaltung}\\
+Die Verbraucher sind \textbf{hintereinander}.\\
+Es gibt nur \wichtig{\textbf{einen}} Weg für den Strom.
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}
+\textbf{\color{blau}Parallelschaltung}\\
+Die Verbraucher sind \textbf{nebeneinander}.\\
+Es gibt \wichtig{\textbf{mehrere}} Wege für den Strom.
+\end{minipage}
+\end{merke}
+
+\begin{aufgabe}[Was passiert, wenn \dots?]
+\anweisung{Schau dir die Schaltung genau an. Kreuze die richtige Antwort an.}
+
+\noindent\textbf{a)}\hspace{2mm}%
+\begin{minipage}[c]{0.48\linewidth}\centering
+\begin{circuitikz}
+\draw (0,0) to[battery1] (0,2.6) -- (0.4,2.6) to[lamp,l=Lampe] (2.8,2.6) to[generic,n=c] (5.2,2.6) -- (5.2,0) -- (0,0);
+\lstrichter{c} \node[above=6mm] at (c) {Lautsprecher};
+\end{circuitikz}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.44\linewidth}
+Die Lampe geht kaputt. Was macht der Lautsprecher?
+\ankreuzen{Er spielt weiter Musik.}
+\ankreuzen*{Er ist still.}
+\nurloesung{\textcolor{loesung}{\small Reihenschaltung: Der einzige Weg ist unterbrochen.}}
+\end{minipage}
+
+\bigskip
+\noindent\textbf{b)}\hspace{2mm}%
+\begin{minipage}[c]{0.48\linewidth}\centering
+\begin{circuitikz}
+\draw (0,0) to[battery1] (0,3) -- (4.4,3);
+\draw (1.9,3) to[lamp,n=l1] (1.9,0);
+\draw (4.4,3) to[Telmech=M,n=m1] (4.4,0) -- (0,0);
+\node[right=3mm] at (l1) {Lampe}; \node[right=5mm] at (m1) {Ventilator};
+\fill (1.9,3) circle (2pt) (1.9,0) circle (2pt);
+\end{circuitikz}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.44\linewidth}
+Die Lampe geht kaputt. Was macht der Ventilator?
+\ankreuzen*{Er dreht sich weiter.}
+\ankreuzen{Er bleibt stehen.}
+\nurloesung{\textcolor{loesung}{\small Parallelschaltung: Der Strom hat noch einen zweiten Weg.}}
+\end{minipage}
+
+\smallskip
+c) Welche Schaltung ist das? \quad a) ist eine \luecke[Re]{Reihenschaltung}. \quad b) ist eine \luecke[Pa]{Parallelschaltung}.
+\end{aufgabe}
+
+\begin{aufgabe}[Handy laden im Kinderzimmer]
+In deinem Zimmer leuchtet die Lampe. Gleichzeitig lädt dein Handy an der Steckdose.
+Du schaltest die Lampe aus. Das Handy lädt trotzdem weiter.
+
+\anweisung{Fülle die Lücken im Text! Nutze den Wortspeicher.}
+Im Haus sind alle Geräte \luecke[pa]{parallel} geschaltet.
+Jedes Gerät hat seinen eigenen \luecke{Weg} für den Strom.
+Darum kann ich jedes Gerät \luecke[ei]{einzeln} ein- und ausschalten.
+Wäre alles in Reihe geschaltet, dann wäre beim Ausschalten der Lampe auch das Handy \luecke{aus}.
+\wortspeicher{einzeln \quad aus \quad parallel \quad Weg}
+\end{aufgabe}
+
+\newpage
+\begin{aufgabe}[Zeichne selbst]
+\anweisung{Zeichne die Schaltpläne mit Lineal. Nutze die Schaltzeichen aus Aufgabe 1.}
+
+\noindent\begin{minipage}{\linewidth}
+\textbf{a)} Reihenschaltung: Batterie, Schalter, Lampe und Lautsprecher.\par
+\noindent\begin{tikzpicture}
+\draw[gray!70,rounded corners=1mm] (0,0) rectangle (\linewidth,4.2);
+\nurloesung{\begin{scope}[shift={(2.5,0.8)},color=loesung]
+\draw (0,0) to[battery1] (0,2.6) to[nos,l=Schalter] (3,2.6) to[lamp,l=Lampe] (6,2.6) to[generic,n=d] (9,2.6) -- (9,0) -- (0,0);
+\lstrichter{d}
+\end{scope}}
+\end{tikzpicture}
+\end{minipage}
+
+\medskip
+\noindent\begin{minipage}{\linewidth}
+\textbf{b)} Parallelschaltung: Batterie, Schalter, Ventilator und Handy.\par
+\noindent\begin{tikzpicture}
+\draw[gray!70,rounded corners=1mm] (0,0) rectangle (\linewidth,4.6);
+\nurloesung{\begin{scope}[shift={(2.5,0.7)},color=loesung]
+\draw (0,0) to[battery1] (0,3.2) to[nos,l=Schalter] (3,3.2) -- (7.5,3.2);
+\draw (4,3.2) to[Telmech=M,n=m2] (4,0);
+\draw (7.5,3.2) to[generic,l=Handy] (7.5,0) -- (0,0);
+\node[right=5mm,loesung] at (m2) {Ventilator};
+\fill (4,3.2) circle (2pt) (4,0) circle (2pt);
+\end{scope}}
+\end{tikzpicture}
+\end{minipage}
+\end{aufgabe}
+
+\begin{aufgabe}[Schalter-Rätsel]
+Jeder Verbraucher hat hier seinen \textbf{eigenen} Schalter.
+
+\begin{center}
+\begin{circuitikz}
+\draw (0,0) to[battery1] (0,3.4) -- (6,3.4);
+\draw (2.5,3.4) to[nos,l=S1] (2.5,1.7) to[lamp,n=l3] (2.5,0);
+\draw (6,3.4) to[nos,l=S2] (6,1.7) to[Telmech=M,n=m3] (6,0) -- (0,0);
+\node[right=3mm] at (l3) {Lampe}; \node[right=5mm] at (m3) {Ventilator};
+\fill (2.5,3.4) circle (2pt) (2.5,0) circle (2pt);
+\end{circuitikz}
+\end{center}
+
+\anweisung{Kreise ein: ja oder nein?}
+\begin{center}
+\renewcommand{\arraystretch}{1.6}
+\begin{tabular}{|l|l|c|c|}\hline
+\textbf{S1} & \textbf{S2} & \textbf{Lampe leuchtet?} & \textbf{Ventilator dreht?} \\\hline
+geschlossen & offen & \jn{1} & \jn{0} \\\hline
+offen & geschlossen & \jn{0} & \jn{1} \\\hline
+geschlossen & geschlossen & \jn{1} & \jn{1} \\\hline
+offen & offen & \jn{0} & \jn{0} \\\hline
+\end{tabular}
+\end{center}
+
+\textbf{Denk nach:} Ist das eine Reihenschaltung oder eine Parallelschaltung? Warum?
+\antwort{2}{Parallelschaltung. Jeder Verbraucher hat einen eigenen Weg, darum kann man sie einzeln schalten.}
+\end{aufgabe}

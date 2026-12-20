@@ -32,7 +32,10 @@
   "calendar": {
     "daysAhead": 14,
     "icsUrls": [],
-    "icloud": { "user": "", "appPassword": "" },
+    "icloud": {
+      "user": "",
+      "appPassword": ""
+    },
     "defaultCalendar": ""
   },
   "theme": "plasma",
@@ -88,5 +91,12 @@
   },
   "spotify": {
     "clientId": ""
+  },
+  "worksheet": {
+    "footer": "",
+    "imagesDir": "~/Jarvis/Vorlagen-Bilder"
+  },
+  "printer": {
+    "name": ""
   }
 }

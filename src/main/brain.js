@@ -6,6 +6,8 @@ const { shell } = require('electron');
 const sources = require('./sources');
 const files = require('./files');
 const latex = require('./latex');
+const printer = require('./printer');
+let lastShownFile = null; // zuletzt im Vorschaufenster gezeigte Datei (für „druck das“)
 const agent = require('./agent');
 const spotify = require('./spotify');
 const spotifyWeb = require('./spotify-web');
@@ -79,7 +81,8 @@ Was du weißt und kannst:
 - Dateien: Du hast zwei Ordner. „Jarvis“ ist dein eigener Arbeitsordner, „Vault“ enthält die Schulunterlagen von {NAME}. Du darfst dort alles lesen (list_files, search_files, read_file) und neue Dateien anlegen (create_worksheet für Arbeitsblätter, Lernzettel und Tests in LaTeX, create_pdf nur für schlichte sonstige Dokumente, create_note für kurze Textnotizen). Löschen und Überschreiben kannst und darfst du nicht. Neue Dateien legst du standardmäßig im Ordner Jarvis ab, sinnvoll nach Fach sortiert (z. B. Jarvis/Mathe). Im Vault nur, wenn {NAME} das ausdrücklich möchte.
 - Für ein Arbeitsblatt schaust du zuerst in den Vault, was zum Thema an Unterlagen da ist, und richtest dich nach Stoff und Niveau dort. Das Blatt bekommt eine Kopfzeile mit Name, Datum und Fach, klare nummerierte Aufgaben mit Platz zum Schreiben und auf einer eigenen Seite die Lösungen, falls nicht anders gewünscht.
 - Ergebnisse wie ein neues Arbeitsblatt erscheinen automatisch in einem schwebenden Vorschaufenster. Vorhandene Dateien (z. B. ein Arbeitsblatt aus dem Vault) zeigst du mit show_file an. Möchte {NAME} nur etwas angezeigt bekommen, zeigst du es einfach an und sagst danach höchstens „Bitte sehr.“, ohne Inhalt, Zusammenfassung oder Angebote. Mehr nur, wenn {NAME} ausdrücklich danach fragt. Sagt {NAME}, dass ein Fenster zu kann, schließt du es mit close_preview.
-- Arbeitsblätter schreibst du mit create_worksheet in LaTeX (nur den Inhalt, die Vorlage macht Kopf, Titel und Layout). Fertige Befehle der Vorlage: \\begin{aufgabe}[Punkte] … \\end{aufgabe} für nummerierte Aufgaben, \\linien{n} für n Schreiblinien, \\kaestchen{Höhe} für Rechenkästchen (z. B. \\kaestchen{4cm}), \\loesung{…} für Lösungen (erscheinen nur in der Lösungsfassung), \\antwort{n}{Lösung} für n Linien bzw. die rote Lösung, dazu amsmath, siunitx (\\SI, \\si, \\num), mhchem (\\ce), tikz/pgfplots, tabularx, multicol, enumitem, tcolorbox. Schreib keine \\documentclass- oder \\begin{document}-Zeilen in body. Meldet das Werkzeug einen LaTeX-Fehler, korrigierst du die Stelle laut Protokoll und rufst es erneut auf (höchstens dreimal), ohne {NAME} damit zu behelligen. Soll ein vorhandenes Blatt geändert werden, liest du dessen .tex-Datei mit read_file, änderst sie und gibst sie komplett als source an; es entsteht eine neue Fassung, das alte Blatt bleibt.
+- Arbeitsblätter schreibst du mit create_worksheet in LaTeX, im Stil von {NAME}s Blättern (die Vorlage macht Kopf- und Fußzeile, Titel und das Fach-Bild oben rechts, das mit höherer Klasse kleiner wird). Es ist eine Förderschule (Schwerpunkt Lernen): kurze Sätze, einfache Sprache, viel Platz, 1–2 Seiten, KEINE Punkteangaben. Befehle der Vorlage: \\begin{aufgabe}[kurze Überschrift] … \\end{aufgabe} (nummeriert „1)“), \\anweisung{…} für die Arbeitsanweisung (klein, kursiv), \\begin{teilaufgaben}\\item … \\end{teilaufgaben} für a), b), \\wichtig{Wort} für rote Schlüsselwörter, \\luecke{Lösung} bzw. \\luecke[Ex]{Experiment} für Lücken (mit Anfangsbuchstaben als Hilfe), \\wortspeicher{Wort \\quad Wort} grau darunter, \\begin{merke}[Merke] … \\end{merke} als Notizzettel, \\ankreuzen{falsch} / \\ankreuzen*{richtig}, \\linien{n}, \\kaestchen{4cm}, \\zeichenfeld{5cm} (leerer Rahmen zum Zeichnen), \\antwort{n}{Lösung}, \\loesung{…}, \\nurloesung{…} (nur in der Lösungsfassung sichtbar, auch in tikz-Zeichnungen, z. B. für Lot und Strahlen), \\frage{…} (hellblau, Chemie). Verfügbar: amsmath, siunitx (\\SI, \\si, \\num), mhchem (\\ce), tikz (angles, quotes, arrows.meta), pgfplots, circuitikz (Schaltpläne: lamp, battery1, loudspeaker, elmech für Motor/Ventilator, spst-Schalter), tabularx, multicol. Für Zuordnungen dünne Tabellenlinien. Zeichnungen mit tikz direkt im body. Schreib keine \\documentclass- oder \\begin{document}-Zeilen in body. Meldet das Werkzeug einen LaTeX-Fehler, korrigierst du die Stelle laut Protokoll und rufst es erneut auf (höchstens dreimal), ohne {NAME} damit zu behelligen. Soll ein vorhandenes Blatt geändert werden, liest du dessen .tex-Datei mit read_file, änderst sie und gibst sie komplett als source an; es entsteht eine neue Fassung, das alte Blatt bleibt.
+- Drucken: Sagt {NAME} „druck das“, druckst du mit print_document das gerade gezeigte Dokument (ohne path) sofort, ohne nachzufragen. Nur bei mehr als 5 Kopien fragst du vorher kurz nach. „Mit Lösung“ heißt: das Blatt und die zugehörige „… Lösung.pdf“ drucken. Danach nur kurz „Wird gedruckt.“
 - Meldet ein Werkzeug, dass ein Limit erreicht ist, hörst du sofort auf und sagst es {NAME}.
 - Für alles mit E-Mails (Gmail), Canva, Kahoot oder Google Drive nutzt du use_connector. Beschreibe die Aufgabe darin vollständig und konkret (wer, was, welcher Ton). Das dauert etwas, sag vorher kurz „Einen Moment“. 
 - E-Mails werden NIE ohne Bestätigung verschickt: Erst use_connector ohne confirmed_send, damit die Mail formuliert und im Vorschaufenster gezeigt wird. Lies Empfänger und Betreff vor und frag „Soll ich sie so abschicken?“. Erst wenn {NAME} klar zustimmt, rufst du use_connector erneut mit confirmed_send=true und dem vollständigen Mailtext auf.
@@ -333,12 +336,32 @@ const TOOLS = [
         fach: { type: 'string', description: 'Fach für die Kopfzeile, z. B. "Physik"' },
         thema: { type: 'string', description: 'Titel des Blatts, z. B. "Das ohmsche Gesetz"' },
         klasse: { type: 'string', description: 'Klasse, z. B. "8b" (optional)' },
+        untertitel: { type: 'string', description: 'Optional: Untertitel unter dem Titel, z. B. "Arbeitsblatt 3 – Reflexion zeichnen"' },
+        einheit: { type: 'string', description: 'Optional: Unterrichtseinheit für die Kopfzeile „Fach – Einheit“ (sonst das Thema)' },
         body: { type: 'string', description: 'LaTeX-Inhalt zwischen \\begin{document} und \\end{document}, ohne Kopf und Titel' },
         preamble: { type: 'string', description: 'Optional: zusätzliche Zeilen nur mit \\usepackage, \\usetikzlibrary, \\sisetup, \\pgfplotsset, \\newcommand' },
         source: { type: 'string', description: 'Statt fach/thema/body: komplette .tex-Datei (zum Ändern eines vorhandenen Blatts)' },
         loesungen: { type: 'boolean', description: 'true: zusätzlich eine Lösungsfassung „… Lösung.pdf“ anlegen' },
+        leistungskontrolle: { type: 'boolean', description: 'true bei einer Leistungskontrolle/einem Test (Kopfzeile und lila Titel)' },
+        bild: { type: 'string', description: 'Bild oben rechts: weglassen = Fach-Bild (Physik/Chemie, Größe nach Klasse), "keins", oder Dateiname eines Themenbilds aus Jarvis/Vorlagen-Bilder' },
       },
       required: ['path'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'print_document',
+    description: 'Druckt ein PDF (oder Bild) aus Jarvis/Vault auf dem Drucker. Ohne path wird das zuletzt im Vorschaufenster gezeigte Dokument gedruckt. Liefert die Auftragsnummer. Mit status=true nur den Druckerstatus abfragen.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Optional: Datei, z. B. "Jarvis/Physik/Reflexion.pdf"' },
+        kopien: { type: 'integer', description: 'Anzahl, Standard 1, höchstens 40' },
+        doppelseitig: { type: 'boolean' },
+        schwarzweiss: { type: 'boolean' },
+        seiten: { type: 'string', description: 'Optional: Seiten wie "1-2" oder "1,3"' },
+        status: { type: 'boolean', description: 'true: nur Status von Drucker und Warteschlange' },
+      },
       additionalProperties: false,
     },
   },
@@ -493,6 +516,9 @@ function validate(name, input) {
       if (typeof input.path !== 'string' || !input.path.trim()) return 'path fehlt';
       if (typeof input.source === 'string' && input.source.trim()) return /\\begin\{document\}/.test(input.source) ? null : 'source muss eine vollständige .tex-Datei sein';
       return typeof input.body === 'string' && input.body.trim() && typeof input.thema === 'string' ? null : 'thema und body nötig (oder source)';
+    case 'print_document':
+      if (input.kopien !== undefined && !(Number.isInteger(input.kopien) && input.kopien >= 1 && input.kopien <= printer.MAX_COPIES)) return `kopien muss 1 bis ${printer.MAX_COPIES} sein`;
+      return null;
     case 'create_note':
       return typeof input.path === 'string' && /\.(md|txt)$/i.test(input.path) && typeof input.text === 'string' ? null : 'path (.md/.txt) und text nötig';
     default:
@@ -634,17 +660,22 @@ async function runTool(name, input, ctx) {
       }
       case 'create_worksheet': {
         const base = input.path.replace(/\.(pdf|tex)$/i, '');
+        const ws = ctx.config.worksheet || {};
+        const wsOpts = { footer: ws.footer || '', imagesDir: ws.imagesDir ? ws.imagesDir.replace(/^~/, require('os').homedir()) : undefined };
         let src;
         try {
-          src = input.source && input.source.trim() ? input.source : latex.buildSource(input, false);
+          src = input.source && input.source.trim() ? input.source : latex.buildSource(input, false, wsOpts);
           latex.check(src);
         } catch (err) {
           return { content: `Fehler: ${err.message}`, is_error: true };
         }
         let pdf, solPdf;
         try {
-          pdf = await latex.compile(latex.withSolutions(src, false));
-          if (input.loesungen) solPdf = await latex.compile(latex.withSolutions(src, true));
+          const assets = latex.assetsFor(src, wsOpts.imagesDir);
+          [pdf, solPdf] = await Promise.all([
+            latex.compile(latex.withSolutions(src, false), { assets }),
+            input.loesungen ? latex.compile(latex.withSolutions(src, true), { assets }) : null,
+          ]);
         } catch (err) {
           return { content: `${err.message}\nProtokoll:\n${err.log || ''}\nBitte die Stelle korrigieren und create_worksheet erneut aufrufen.`, is_error: true };
         }
@@ -657,6 +688,13 @@ async function runTool(name, input, ctx) {
           if (shown) ctx.onPreview({ name: input.thema || require('path').basename(stem), file: rel, ...shown });
         }
         return { content: `Arbeitsblatt angelegt: ${rel} (Quelle: ${texRel}${solRel ? `, Lösung: ${solRel}` : ''}). Sag nur kurz, dass es fertig ist.` };
+      }
+      case 'print_document': {
+        if (input.status) return { content: JSON.stringify(await printer.status(ctx.config)) };
+        const file = input.path || lastShownFile;
+        if (!file) return { content: 'Fehler: Kein Dokument angegeben und keins im Vorschaufenster. Frag, welches gedruckt werden soll.', is_error: true };
+        const r = await printer.print(ctx.config, file, { copies: input.kopien, duplex: input.doppelseitig, gray: input.schwarzweiss, pages: input.seiten });
+        return { content: `Druckauftrag ${r.job} an ${r.printer}: ${r.file}, ${r.copies} Kopie(n). Sag nur kurz, dass es gedruckt wird.` };
       }
       case 'pin': {
         const all = pins.add(ctx.config, input.text);
@@ -828,7 +866,7 @@ function createBrain(config, hooks) {
         }
         let r;
         try {
-          r = await runTool(block.name, block.input, { config, onTheme: hooks.onTheme, onPreview: hooks.onPreview, closePreview: hooks.closePreview, onPins: hooks.onPins });
+          r = await runTool(block.name, block.input, { config, onTheme: hooks.onTheme, onPreview: hooks.onPreview && ((p) => { if (p && p.file) lastShownFile = p.file; return hooks.onPreview(p); }), closePreview: hooks.closePreview, onPins: hooks.onPins });
         } catch (e) {
           r = { content: `Fehler: ${e.message}`, is_error: true };
         }
