@@ -20,6 +20,16 @@ body[data-theme='holo'] {
   --panel-extra: none; --edge: 3px solid var(--accent);
 }
 
+/* Design „Dendrit“: 70er-Retro-Cyberpunk, sparsam (keine Unschärfe hinter den Glasflächen) */
+body[data-theme='dendrit'] {
+  --bg: radial-gradient(circle at 50% 43%, #2a0f2e 0%, #140820 50%, #0b0614 100%);
+  --accent: #ff2e88; --accent2: #00e5d4; --text: #ffe9cf; --muted: #c99fb4; --up: #ffd319; --down: #ff5e3a;
+  --panel: rgba(26, 13, 42, 0.72); --line: rgba(255, 46, 136, 0.22); --radius: 12px;
+  --hfont: 'Rajdhani', system-ui, sans-serif; --bfont: 'Exo 2', system-ui, sans-serif; --numfont: 'Rajdhani', system-ui, sans-serif;
+  --panel-extra: none; --edge: 1px solid var(--line);
+  --glass-tint: rgba(255, 46, 136, 0.08); --glass-hi: rgba(255, 211, 25, 0.22); --led: #ff2e88; --led2: #ff8c1a;
+}
+
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
 body {

@@ -189,10 +189,10 @@ const TOOLS = [
   },
   {
     name: 'set_theme',
-    description: 'Wechselt das Design des HUD. plasma = violette Energiekugel, holo = goldener Holo-Globus.',
+    description: 'Wechselt das Design des HUD. plasma = violette Energiekugel, holo = goldener Holo-Globus, dendrit = sparsames Retro-Design mit wachsenden Verästelungen (schont Grafikkarte und Akku).',
     input_schema: {
       type: 'object',
-      properties: { theme: { type: 'string', enum: ['plasma', 'holo'] } },
+      properties: { theme: { type: 'string', enum: ['plasma', 'holo', 'dendrit'] } },
       required: ['theme'],
       additionalProperties: false,
     },
@@ -585,7 +585,7 @@ function validate(name, input) {
     case 'think_harder':
       return input.reason === undefined || typeof input.reason === 'string' ? null : 'reason muss Text sein';
     case 'set_theme':
-      return ['plasma', 'holo'].includes(input.theme) ? null : 'theme ungültig';
+      return ['plasma', 'holo', 'dendrit'].includes(input.theme) ? null : 'theme ungültig';
     case 'spotify':
       if (!['play', 'pause', 'next', 'previous', 'status', 'search_play'].includes(input.action)) return 'action ungültig';
       if (input.action === 'search_play' && !(typeof input.query === 'string' && input.query.trim())) return 'query fehlt';

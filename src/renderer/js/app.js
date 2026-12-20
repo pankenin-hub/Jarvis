@@ -15,7 +15,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n, d = 0) => Number(n).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 
-const THEMES = { plasma: 'Plasma', holo: 'Holo-Globus' };
+const THEMES = { plasma: 'Plasma', holo: 'Holo-Globus', dendrit: 'Dendrit' };
 const scene = createScene($('orb'));
 let config = {};
 

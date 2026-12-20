@@ -1,5 +1,5 @@
-// 3D-Szene in der Bildschirmmitte: Renderer (WebGL auf der Grafikkarte),
-// Kamera, Bloom-Leuchteffekt und die austauschbare Kugel des aktuellen Designs.
+// Szene in der Bildschirmmitte: Renderer (WebGL auf der Grafikkarte), Kamera, Bloom-Leuchteffekt
+// und die austauschbare Kugel des aktuellen Designs. 2D-Designs (Dendrit) zeichnen ohne WebGL.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -7,6 +7,10 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createPlasmaOrb } from './orbs/plasma.js';
 import { createGlobeOrb } from './orbs/globe.js';
+import { createDendrit } from './orbs/dendrit.js';
+
+// Designs, die ganz ohne WebGL auskommen (eigene 2D-Zeichenfläche, Grafikkarte bleibt fast frei)
+const FLAT = { dendrit: createDendrit };
 
 const ORBS = { plasma: createPlasmaOrb, holo: createGlobeOrb };
 
@@ -16,7 +20,7 @@ export function createScene(canvas) {
   let state = { theme: 'plasma', listening: false, level: 0 };
   let inner = null;
   let rebuildTimer = null;
-  const rebuild = () => {
+  const rebuild = (quiet) => {
     clearTimeout(rebuildTimer);
     rebuildTimer = null;
     inner.stop();
@@ -24,22 +28,39 @@ export function createScene(canvas) {
     canvas.replaceWith(fresh);
     canvas = fresh;
     start();
-    console.warn('[Jarvis] Grafik neu aufgebaut');
+    if (!quiet) console.warn('[Jarvis] Grafik neu aufgebaut');
   };
   function start() {
+    // 2D-Design: eigene Zeichenfläche (eine WebGL-Fläche kann nicht mehr auf 2D umgestellt werden)
+    if (FLAT[state.theme]) {
+      inner = FLAT[state.theme](canvas);
+      inner.setListening(state.listening);
+      inner.flat = state.theme;
+      return;
+    }
     inner = buildScene(canvas);
     inner.setTheme(state.theme);
     inner.setListening(state.listening);
+    const own = canvas;
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
+      if (own !== canvas) return; // alte Fläche, absichtlich freigegeben (Designwechsel)
       console.warn('[Jarvis] Grafik-Kontext verloren, baue neu auf …');
       if (!rebuildTimer) rebuildTimer = setTimeout(rebuild, 1500);
     });
-    canvas.addEventListener('webglcontextrestored', () => { if (rebuildTimer) rebuild(); });
+    canvas.addEventListener('webglcontextrestored', () => { if (own === canvas && rebuildTimer) rebuild(); });
   }
   start();
   return {
-    setTheme(name) { state.theme = name; inner.setTheme(name); },
+    setTheme(name) {
+      const wasFlat = inner.flat || null;
+      state.theme = name;
+      const nowFlat = FLAT[name] ? name : null;
+      // Wechsel zwischen 2D und 3D (oder zwischen zwei 2D-Designs): Zeichenfläche neu aufbauen,
+      // dabei gibt die 3D-Szene ihren Grafikspeicher frei
+      if (wasFlat !== nowFlat) rebuild(true);
+      else if (!nowFlat) inner.setTheme(name);
+    },
     setListening(on) { state.listening = on; inner.setListening(on); },
     setLevel(v) { inner.setLevel(v); },
     info: () => inner.info(),
@@ -146,7 +167,7 @@ function buildScene(canvas) {
       alive = false;
       ro.disconnect();
       window.removeEventListener('pointermove', onPointer);
-      try { orb && orb.dispose(); composer.dispose(); renderer.dispose(); } catch {}
+      try { orb && orb.dispose(); composer.dispose(); renderer.dispose(); renderer.forceContextLoss(); } catch {}
     },
   };
 }
