@@ -13,26 +13,16 @@ const CACHE_DIR = path.join(os.homedir(), '.local', 'share', 'jarvis', 'cache', 
 const CACHE_DAYS = 7;
 
 // Arten von Orten, die als Stadt/Gemeinde zählen (außerhalb Deutschlands)
+// Arten von Orten außerhalb Deutschlands. Bewusst nur „Stadt“-Klassen: Die riesige Klasse
+// „Gemeinde“ macht die Abfrage so langsam, dass Wikidata abbricht.
 const CITY_TYPES = [
   'Q515', // Stadt
-  'Q1549591', // Großstadt
+  'Q1549591', // Großstadt (ab 100.000)
   'Q1637706', // Millionenstadt
   'Q200250', // Metropole
   'Q5119', // Hauptstadt
-  'Q3957', // Kleinstadt
-  'Q7930989', // Stadt/Ort
-  'Q15284', // Gemeinde
-  'Q484170', // Gemeinde in Frankreich
-  'Q747074', // Gemeinde in Italien
-  'Q2074737', // Gemeinde in Spanien
-  'Q667509', // Gemeinde in Österreich
-  'Q70208', // Gemeinde in der Schweiz
-  'Q2039348', // Gemeinde in den Niederlanden
-  'Q925381', // Stadt in Polen
-  'Q5153359', // Gemeinde in Tschechien
-  'Q1093829', // Stadt in den USA
-  'Q1115575', // Stadt in China (bezirksfrei)
 ];
+const BIG_TYPES = ['Q1549591', 'Q1637706', 'Q200250'];
 
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').trim();
 
@@ -66,33 +56,27 @@ function parseArea(area) {
   throw new Error(`„${area}“ als Gebiet für Orte nicht erkannt (Bundesland, Landkreis, Staat, Europa oder Welt angeben)`);
 }
 
-function buildQuery(area, top, minPop) {
+// Alle deutschen Gemeinden mit Einwohnerzahl (einmal laden, 30 Tage merken, dann lokal filtern)
+const DE_QUERY = `SELECT ?item ?itemLabel ?ags ?pop ?coord WHERE {
+  ?item wdt:P439 ?ags ; wdt:P1082 ?pop .
+  OPTIONAL { ?item wdt:P625 ?coord . }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "de,en". }
+}`;
+
+function buildQuery(area, top, minPop, types = CITY_TYPES) {
   const label = 'SERVICE wikibase:label { bd:serviceParam wikibase:language "de,en". }';
-  const alive = 'FILTER NOT EXISTS { ?item wdt:P576 ?ende . }';
   const limit = Math.min(4 * top, 2000); // mehr holen, Doppelte werden danach entfernt
-  if (area.kind === 'de') {
-    const pre = area.prefix ? `FILTER(STRSTARTS(?ags, "${area.prefix.replace(/\D/g, '')}"))` : '';
-    return `SELECT ?item ?itemLabel ?ags ?pop ?coord WHERE {
-  ?item wdt:P439 ?ags . ${pre}
-  ?item wdt:P1082 ?pop . FILTER(?pop >= ${minPop})
-  ?item wdt:P625 ?coord .
-  ${alive}
-  ${label}
-} ORDER BY DESC(?pop) LIMIT ${limit}`;
-  }
-  const types = CITY_TYPES.map((q) => 'wd:' + q).join(' ');
-  let where;
+  let where = '';
   if (area.kind === 'land') where = `?item wdt:P17 ?staat . ?staat wdt:P297 "${area.a2}" .`;
   else if (area.kind === 'europa') where = '?item wdt:P17 ?staat . ?staat wdt:P30 wd:Q46 .';
-  else where = '';
   return `SELECT ?item ?itemLabel ?pop ?coord ?iso WHERE {
-  ?item wdt:P1082 ?pop . FILTER(?pop >= ${minPop})
-  VALUES ?typ { ${types} }
+  VALUES ?typ { ${types.map((q) => 'wd:' + q).join(' ')} }
   ?item wdt:P31 ?typ .
   ${where}
+  ?item wdt:P1082 ?pop . FILTER(?pop >= ${minPop})
   ?item wdt:P625 ?coord .
+  FILTER NOT EXISTS { ?item wdt:P576 ?ende . }
   OPTIONAL { ?item wdt:P17/wdt:P297 ?iso . }
-  ${alive}
   ${label}
 } ORDER BY DESC(?pop) LIMIT ${limit}`;
 }
@@ -102,7 +86,7 @@ function parsePoint(wkt) {
   return m ? [Number(m[1]), Number(m[2])] : null;
 }
 
-async function sparql(query, timeoutMs = 45000) {
+async function sparql(query, timeoutMs = 60000) {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), timeoutMs);
   try {
@@ -127,10 +111,10 @@ async function sparql(query, timeoutMs = 45000) {
 function cacheFile(key) {
   return path.join(CACHE_DIR, crypto.createHash('sha1').update(key).digest('hex').slice(0, 16) + '.json');
 }
-function readCache(key) {
+function readCache(key, days = CACHE_DAYS) {
   try {
     const f = cacheFile(key);
-    if (Date.now() - fs.statSync(f).mtimeMs > CACHE_DAYS * 864e5) return null;
+    if (Date.now() - fs.statSync(f).mtimeMs > days * 864e5) return null;
     return JSON.parse(fs.readFileSync(f, 'utf8'));
   } catch { return null; }
 }
@@ -141,41 +125,79 @@ function writeCache(key, data) {
   } catch { /* Zwischenspeicher ist nur eine Hilfe */ }
 }
 
+// Deutsche Gemeinden: nur heute gültige (Schlüssel steht in der amtlichen BKG-Karte);
+// aufgelöste Gemeinden wie „Aue“ (seit 2019 Aue-Bad Schlema) fallen so heraus.
+async function germanTowns() {
+  let rows = readCache('de-alle-v1', 30);
+  if (!rows) {
+    const raw = await sparql(DE_QUERY, 90000);
+    rows = [];
+    for (const r of raw) {
+      const ags = r.ags?.value;
+      const pop = Number(r.pop?.value);
+      const name = r.itemLabel?.value;
+      if (!/^\d{8}$/.test(ags || '') || !isFinite(pop) || !name || /^Q\d+$/.test(name)) continue;
+      const pos = parsePoint(r.coord?.value);
+      rows.push({ name, ags, value: pop, lon: pos ? pos[0] : null, lat: pos ? pos[1] : null, qid: r.item.value.split('/').pop() });
+    }
+    if (rows.length < 5000) throw new Error('Wikidata hat zu wenige Gemeinden geliefert, bitte später noch einmal');
+    writeCache('de-alle-v1', rows);
+  }
+  // heute gültige Schlüssel und Lage (Gebietsmitte) aus der BKG-Karte
+  let current = null;
+  try {
+    const { geoms, topo } = geo.load('gemeinden');
+    current = new Map(geoms.map((g) => [g.properties?.ags || String(g.id), g]));
+    void topo;
+  } catch { /* Karte fehlt: dann ohne diese Prüfung */ }
+  // Pro Schlüssel nur ein Eintrag (der größte Wert = meist der aktuelle Stand)
+  const best = new Map();
+  for (const r of rows) {
+    if (current && !current.has(r.ags)) continue;
+    const old = best.get(r.ags);
+    if (!old || r.value > old.value) best.set(r.ags, r);
+  }
+  return [...best.values()];
+}
+
 // Liefert [{ name, lon, lat, value (Einwohner), ags?, iso?, qid }] nach Einwohnern absteigend
 async function find({ area, top = 10, min_population } = {}) {
   const a = parseArea(area);
   top = Math.max(1, Math.min(200, Math.round(top) || 10));
-  const minPop = Math.max(0, Math.round(min_population ?? (a.kind === 'welt' ? 1000000 : a.kind === 'europa' ? 200000 : a.kind === 'land' ? 50000 : 0)));
-  const key = JSON.stringify([a, top, minPop]);
+  if (a.kind === 'de') {
+    const minPop = Math.max(0, Math.round(min_population || 0));
+    const list = (await germanTowns())
+      .filter((p) => p.ags.startsWith(a.prefix) && p.value >= minPop && p.lat != null)
+      .sort((x, y) => y.value - x.value).slice(0, top);
+    if (!list.length) throw new Error(`Keine Orte in „${a.label}“ gefunden`);
+    return { area: a.label, places: list };
+  }
+  const minPop = Math.max(0, Math.round(min_population ?? (a.kind === 'welt' ? 3000000 : a.kind === 'europa' ? 500000 : 100000)));
+  const key = JSON.stringify(['v2', a, top, minPop]);
   const cached = readCache(key);
   if (cached) return { area: a.label, places: cached, cached: true };
-  const rows = await sparql(buildQuery(a, top, minPop));
+  let rows;
+  try {
+    rows = await sparql(buildQuery(a, top, minPop));
+  } catch (err) {
+    if (!/zu lange/.test(err.message)) throw err;
+    rows = await sparql(buildQuery(a, top, Math.max(minPop, 100000), BIG_TYPES)); // schlanker zweiter Versuch
+  }
   const byItem = new Map();
   for (const r of rows) {
     const qid = r.item?.value?.split('/').pop();
     const pos = parsePoint(r.coord?.value);
     const pop = Number(r.pop?.value);
-    if (!qid || !pos || !isFinite(pop)) continue;
     const name = r.itemLabel?.value || qid;
-    if (/^Q\d+$/.test(name)) continue; // ohne Namen nicht brauchbar
+    if (!qid || !pos || !isFinite(pop) || /^Q\d+$/.test(name)) continue;
     const old = byItem.get(qid);
-    // Mehrere Einwohnerzahlen (verschiedene Jahre) → die größte ist meist die aktuelle Stadtgröße; wir nehmen die erste nach Sortierung
-    if (old) continue;
-    byItem.set(qid, { name, lon: pos[0], lat: pos[1], value: pop, ags: r.ags?.value, iso: r.iso?.value, qid });
+    if (old && old.value >= pop) continue;
+    byItem.set(qid, { name, lon: pos[0], lat: pos[1], value: pop, iso: r.iso?.value, qid });
   }
-  // Gleiche Gemeinde doppelt unter verschiedenen Einträgen (selten): nach AGS zusammenfassen
-  const seen = new Set();
-  const places = [];
-  for (const p of byItem.values()) {
-    const k = p.ags || p.qid;
-    if (seen.has(k)) continue;
-    seen.add(k);
-    places.push(p);
-    if (places.length >= top) break;
-  }
-  if (!places.length) throw new Error(`Keine Orte in „${a.label}“ gefunden${minPop ? ` (ab ${minPop.toLocaleString('de-DE')} Einwohnern)` : ''}`);
+  const places = [...byItem.values()].sort((x, y) => y.value - x.value).slice(0, top);
+  if (!places.length) throw new Error(`Keine Orte in „${a.label}“ gefunden (ab ${minPop.toLocaleString('de-DE')} Einwohnern)`);
   writeCache(key, places);
   return { area: a.label, places, cached: false };
 }
 
-module.exports = { find, parseArea, buildQuery, parsePoint };
+module.exports = { find, parseArea, buildQuery, parsePoint, germanTowns };
