@@ -1,0 +1,55 @@
+% Jarvis-Vorlage für Arbeitsblätter (vorläufig, wird an Erics Referenzblätter angepasst).
+% Die Platzhalter in doppelten spitzen Klammern füllt Jarvis (Fach, Thema, Klasse, Pakete, Inhalt).
+% Lösungsversion: \loesungentrue (setzt Jarvis automatisch für das Lösungsblatt).
+\documentclass[11pt,a4paper,parskip=half]{scrartcl}
+\usepackage[ngerman]{babel}
+\usepackage[T1]{fontenc}
+\IfFileExists{tgheros.sty}{\usepackage{tgheros}\renewcommand{\familydefault}{\sfdefault}}{\usepackage{lmodern}}
+\usepackage{microtype}
+\usepackage[top=18mm,bottom=20mm,left=20mm,right=18mm,headheight=14mm,headsep=6mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor,graphicx,enumitem,tabularx,array,multicol}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz,pgfplots}
+\pgfplotsset{compat=newest}
+\usetikzlibrary{arrows.meta,calc,patterns,positioning}
+\IfFileExists{siunitx.sty}{\usepackage{siunitx}\sisetup{locale=DE}}{}
+\IfFileExists{mhchem.sty}{\usepackage[version=4]{mhchem}}{}
+\usepackage[automark]{scrlayer-scrpage}
+<<PAKETE>>
+
+\definecolor{akzent}{HTML}{1F4E8C}
+\definecolor{loesung}{HTML}{C0392B}
+\newif\ifloesungen
+<<LOESUNGSSCHALTER>>
+
+% Kopfzeile: Fach · Thema | Name, Klasse, Datum
+\clearpairofpagestyles
+\ihead{\small\textbf{\color{akzent}<<FACH>>}\ifloesungen\ \textcolor{loesung}{(Lösungen)}\fi}
+\ohead{\small Name: \rule{38mm}{0.4pt}\quad Klasse: <<KLASSE>>\quad Datum: \rule{22mm}{0.4pt}}
+\cfoot{\small\thepage}
+\setkomafont{pageheadfoot}{\normalfont}
+
+% Titel des Blatts
+\newcommand{\blatttitel}[1]{%
+  \begin{tcolorbox}[colback=akzent!6,colframe=akzent,boxrule=0.8pt,arc=2mm,left=4mm,right=4mm,top=2mm,bottom=2mm]
+  {\Large\bfseries #1}
+  \end{tcolorbox}}
+
+% Aufgaben: \begin{aufgabe}[Punkte] … \end{aufgabe}
+\newcounter{aufgabe}
+\NewDocumentEnvironment{aufgabe}{o}{%
+  \refstepcounter{aufgabe}\par\medskip
+  \noindent{\color{akzent}\bfseries Aufgabe \theaufgabe}\IfValueT{#1}{\hfill\small(#1~P.)}\par\nopagebreak[4]}{\par}
+
+% Schreiblinien, Kästchen, Lösungen
+\newcommand{\linien}[1]{\par\vspace{2mm}\foreach \i in {1,...,#1}{\noindent\rule{\linewidth}{0.3pt}\par\vspace{7mm}}}
+\newcommand{\kaestchen}[1]{\par\noindent\begin{tikzpicture}\draw[step=5mm,gray!45,very thin](0,0)grid(\linewidth,#1);\end{tikzpicture}\par}
+\newcommand{\loesung}[1]{\ifloesungen\par{\color{loesung}\textbf{Lösung:} #1}\par\fi}
+% Platz zum Schreiben, der in der Lösungsversion durch die Lösung ersetzt wird
+\newcommand{\antwort}[2]{\ifloesungen\par{\color{loesung}#2}\par\else\linien{#1}\fi}
+
+\begin{document}
+\blatttitel{<<THEMA>>}
+<<INHALT>>
+\end{document}

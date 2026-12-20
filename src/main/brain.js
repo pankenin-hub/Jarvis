@@ -5,6 +5,7 @@ const Anthropic = require('@anthropic-ai/sdk');
 const { shell } = require('electron');
 const sources = require('./sources');
 const files = require('./files');
+const latex = require('./latex');
 const agent = require('./agent');
 const spotify = require('./spotify');
 const spotifyWeb = require('./spotify-web');
@@ -29,8 +30,12 @@ const STRONG_PHRASES = [
 ];
 // Grafiken und Karten brauchen gründliche Recherche: dafür automatisch das starke Modell
 const VIZ_WORDS = /\b(grafik|graphik|diagramm|schaubild|kurve|balken|torte|karte|landkarte|globus|choropleth)/i;
+// Arbeitsblätter in LaTeX schreiben oder ändern: ebenfalls das starke Modell (Haiku macht hier mehr Fehler)
+const SHEET_WORDS = /(arbeitsblatt|arbeitsblätter|übungsblatt|lernzettel|klassenarbeit|\btest\b|lösungsblatt)/i;
+const SHEET_VERBS = /(erstell|mach|schreib|entwirf|änder|bearbeit|ergänz|überarbeit|füg|neu)/i;
 function wantsStrong(text) {
   if (VIZ_WORDS.test(text)) return true;
+  if (SHEET_WORDS.test(text) && SHEET_VERBS.test(text)) return true;
   return STRONG_PHRASES.some((r) => r.test(text));
 }
 // Zitat- und Werkzeug-Markierungen (z. B. „<cite …>“, „</parameter>“) nie anzeigen oder vorlesen.
@@ -71,9 +76,10 @@ Was du weißt und kannst:
 - Für aktuelle Fakten oder Recherche nutzt du die Websuche.
 - {NAME} geht zur Schule. Bei Schulfragen erklärst du verständlich und Schritt für Schritt, stellst gern eine Rückfrage zum Verständnis und bietest bei Bedarf ein passendes Erklärvideo an (Werkzeug show_video).
 - Du kannst Webseiten öffnen und bedienen und das Design des HUD wechseln.
-- Dateien: Du hast zwei Ordner. „Jarvis“ ist dein eigener Arbeitsordner, „Vault“ enthält die Schulunterlagen von {NAME}. Du darfst dort alles lesen (list_files, search_files, read_file) und neue Dateien anlegen (create_pdf für Arbeitsblätter und Dokumente, create_note für kurze Textnotizen). Löschen und Überschreiben kannst und darfst du nicht. Neue Dateien legst du standardmäßig im Ordner Jarvis ab, sinnvoll nach Fach sortiert (z. B. Jarvis/Mathe). Im Vault nur, wenn {NAME} das ausdrücklich möchte.
+- Dateien: Du hast zwei Ordner. „Jarvis“ ist dein eigener Arbeitsordner, „Vault“ enthält die Schulunterlagen von {NAME}. Du darfst dort alles lesen (list_files, search_files, read_file) und neue Dateien anlegen (create_worksheet für Arbeitsblätter, Lernzettel und Tests in LaTeX, create_pdf nur für schlichte sonstige Dokumente, create_note für kurze Textnotizen). Löschen und Überschreiben kannst und darfst du nicht. Neue Dateien legst du standardmäßig im Ordner Jarvis ab, sinnvoll nach Fach sortiert (z. B. Jarvis/Mathe). Im Vault nur, wenn {NAME} das ausdrücklich möchte.
 - Für ein Arbeitsblatt schaust du zuerst in den Vault, was zum Thema an Unterlagen da ist, und richtest dich nach Stoff und Niveau dort. Das Blatt bekommt eine Kopfzeile mit Name, Datum und Fach, klare nummerierte Aufgaben mit Platz zum Schreiben und auf einer eigenen Seite die Lösungen, falls nicht anders gewünscht.
 - Ergebnisse wie ein neues Arbeitsblatt erscheinen automatisch in einem schwebenden Vorschaufenster. Vorhandene Dateien (z. B. ein Arbeitsblatt aus dem Vault) zeigst du mit show_file an. Möchte {NAME} nur etwas angezeigt bekommen, zeigst du es einfach an und sagst danach höchstens „Bitte sehr.“, ohne Inhalt, Zusammenfassung oder Angebote. Mehr nur, wenn {NAME} ausdrücklich danach fragt. Sagt {NAME}, dass ein Fenster zu kann, schließt du es mit close_preview.
+- Arbeitsblätter schreibst du mit create_worksheet in LaTeX (nur den Inhalt, die Vorlage macht Kopf, Titel und Layout). Fertige Befehle der Vorlage: \\begin{aufgabe}[Punkte] … \\end{aufgabe} für nummerierte Aufgaben, \\linien{n} für n Schreiblinien, \\kaestchen{Höhe} für Rechenkästchen (z. B. \\kaestchen{4cm}), \\loesung{…} für Lösungen (erscheinen nur in der Lösungsfassung), \\antwort{n}{Lösung} für n Linien bzw. die rote Lösung, dazu amsmath, siunitx (\\SI, \\si, \\num), mhchem (\\ce), tikz/pgfplots, tabularx, multicol, enumitem, tcolorbox. Schreib keine \\documentclass- oder \\begin{document}-Zeilen in body. Meldet das Werkzeug einen LaTeX-Fehler, korrigierst du die Stelle laut Protokoll und rufst es erneut auf (höchstens dreimal), ohne {NAME} damit zu behelligen. Soll ein vorhandenes Blatt geändert werden, liest du dessen .tex-Datei mit read_file, änderst sie und gibst sie komplett als source an; es entsteht eine neue Fassung, das alte Blatt bleibt.
 - Meldet ein Werkzeug, dass ein Limit erreicht ist, hörst du sofort auf und sagst es {NAME}.
 - Für alles mit E-Mails (Gmail), Canva, Kahoot oder Google Drive nutzt du use_connector. Beschreibe die Aufgabe darin vollständig und konkret (wer, was, welcher Ton). Das dauert etwas, sag vorher kurz „Einen Moment“. 
 - E-Mails werden NIE ohne Bestätigung verschickt: Erst use_connector ohne confirmed_send, damit die Mail formuliert und im Vorschaufenster gezeigt wird. Lies Empfänger und Betreff vor und frag „Soll ich sie so abschicken?“. Erst wenn {NAME} klar zustimmt, rufst du use_connector erneut mit confirmed_send=true und dem vollständigen Mailtext auf.
@@ -317,6 +323,26 @@ const TOOLS = [
     },
   },
   {
+    name: 'create_worksheet',
+    description:
+      'Erstellt ein Arbeitsblatt (oder Lernzettel/Test) als PDF mit LaTeX und legt daneben die .tex-Quelle ab, auf Wunsch zusätzlich eine Lösungsfassung. Entweder fach/thema/body (neues Blatt mit der festen Vorlage) oder source (vollständige, geänderte .tex-Datei eines vorhandenen Blatts). Bei einem LaTeX-Fehler kommt ein Protokollauszug zurück: korrigieren und erneut aufrufen. Nichts wird überschrieben.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Ziel ohne oder mit .pdf, z. B. "Jarvis/Physik/Ohmsches Gesetz"' },
+        fach: { type: 'string', description: 'Fach für die Kopfzeile, z. B. "Physik"' },
+        thema: { type: 'string', description: 'Titel des Blatts, z. B. "Das ohmsche Gesetz"' },
+        klasse: { type: 'string', description: 'Klasse, z. B. "8b" (optional)' },
+        body: { type: 'string', description: 'LaTeX-Inhalt zwischen \\begin{document} und \\end{document}, ohne Kopf und Titel' },
+        preamble: { type: 'string', description: 'Optional: zusätzliche Zeilen nur mit \\usepackage, \\usetikzlibrary, \\sisetup, \\pgfplotsset, \\newcommand' },
+        source: { type: 'string', description: 'Statt fach/thema/body: komplette .tex-Datei (zum Ändern eines vorhandenen Blatts)' },
+        loesungen: { type: 'boolean', description: 'true: zusätzlich eine Lösungsfassung „… Lösung.pdf“ anlegen' },
+      },
+      required: ['path'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'create_note',
     description: 'Legt eine neue Text- oder Markdown-Datei an (z. B. Notiz, Vokabelliste). Bestehende Dateien werden nie überschrieben.',
     input_schema: {
@@ -463,6 +489,10 @@ function validate(name, input) {
       return typeof input.query === 'string' && input.query.trim() ? null : 'query fehlt';
     case 'create_pdf':
       return typeof input.path === 'string' && typeof input.title === 'string' && typeof input.html === 'string' && input.html.trim() ? null : 'path, title und html nötig';
+    case 'create_worksheet':
+      if (typeof input.path !== 'string' || !input.path.trim()) return 'path fehlt';
+      if (typeof input.source === 'string' && input.source.trim()) return /\\begin\{document\}/.test(input.source) ? null : 'source muss eine vollständige .tex-Datei sein';
+      return typeof input.body === 'string' && input.body.trim() && typeof input.thema === 'string' ? null : 'thema und body nötig (oder source)';
     case 'create_note':
       return typeof input.path === 'string' && /\.(md|txt)$/i.test(input.path) && typeof input.text === 'string' ? null : 'path (.md/.txt) und text nötig';
     default:
@@ -601,6 +631,32 @@ async function runTool(name, input, ctx) {
           ctx.onPreview({ name: input.title, file: rel, ...shown });
         }
         return { content: `PDF angelegt: ${rel}` };
+      }
+      case 'create_worksheet': {
+        const base = input.path.replace(/\.(pdf|tex)$/i, '');
+        let src;
+        try {
+          src = input.source && input.source.trim() ? input.source : latex.buildSource(input, false);
+          latex.check(src);
+        } catch (err) {
+          return { content: `Fehler: ${err.message}`, is_error: true };
+        }
+        let pdf, solPdf;
+        try {
+          pdf = await latex.compile(latex.withSolutions(src, false));
+          if (input.loesungen) solPdf = await latex.compile(latex.withSolutions(src, true));
+        } catch (err) {
+          return { content: `${err.message}\nProtokoll:\n${err.log || ''}\nBitte die Stelle korrigieren und create_worksheet erneut aufrufen.`, is_error: true };
+        }
+        const rel = files.createFile(ctx.config, `${base}.pdf`, pdf);
+        const stem = rel.replace(/\.pdf$/i, '');
+        const texRel = files.createFile(ctx.config, `${stem}.tex`, latex.withSolutions(src, false));
+        const solRel = solPdf ? files.createFile(ctx.config, `${stem} Lösung.pdf`, solPdf) : null;
+        if (ctx.onPreview) {
+          const shown = await files.renderPages(ctx.config, rel).catch(() => null);
+          if (shown) ctx.onPreview({ name: input.thema || require('path').basename(stem), file: rel, ...shown });
+        }
+        return { content: `Arbeitsblatt angelegt: ${rel} (Quelle: ${texRel}${solRel ? `, Lösung: ${solRel}` : ''}). Sag nur kurz, dass es fertig ist.` };
       }
       case 'pin': {
         const all = pins.add(ctx.config, input.text);
