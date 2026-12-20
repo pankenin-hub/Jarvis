@@ -7,7 +7,9 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const files = require('./files');
+// files.js braucht Electron; die Bilder-Erweiterung für die Claude-App läuft ohne. Deshalb erst bei Bedarf laden.
+const filesMod = () => require('./files');
+const jarvisDir = (config) => path.resolve(String((config.files && config.files.workDir) || path.join(os.homedir(), 'Jarvis')).replace(/^~(?=$|\/)/, os.homedir()));
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 const DEFAULT_MODEL = 'gemini-nano-banana-3';
@@ -52,7 +54,7 @@ function status(config) {
 // Zielordner: ~/Jarvis/Bilder/JJJJ-MM
 function targetDir(config) {
   const s = settings(config);
-  const root = s.dir || path.join(files.roots(config).find((r) => r.name === 'Jarvis').dir, 'Bilder');
+  const root = s.dir || path.join(jarvisDir(config), 'Bilder');
   const dir = path.join(root, month());
   fs.mkdirSync(dir, { recursive: true });
   return dir;
@@ -77,14 +79,15 @@ function mimeOf(file) {
 }
 
 // prompt: Beschreibung bzw. Änderungswunsch; inputs: Bild-Pfade (Jarvis/… oder Vault/…) zum Bearbeiten
-async function generate(config, { prompt, inputs = [], aspect_ratio, name }) {
+async function generate(config, { prompt, inputs = [], aspect_ratio, name }, opts = {}) {
+  const resolveInput = opts.resolveInput || ((rel) => filesMod().absPath(config, rel));
   const s = settings(config);
   if (!s.apiKey) throw new Error('Bilderzeugung ist noch nicht eingerichtet: Der Gemini-Schlüssel fehlt in config.json unter images.apiKey (trägt Eric selbst ein).');
   const used = count();
   if (used >= s.limit) throw new Error(`Monatslimit erreicht: ${used} von ${s.limit} Bildern im ${month()} erzeugt. Ab dem 1. des nächsten Monats geht es weiter (oder Eric erhöht images.monthlyLimit).`);
   const parts = [];
   for (const rel of inputs.slice(0, 6)) {
-    const abs = files.absPath(config, rel);
+    const abs = resolveInput(rel);
     const mime = mimeOf(abs);
     if (!mime) throw new Error(`„${rel}“ ist kein Bild (png, jpg, webp)`);
     if (!fs.existsSync(abs)) throw new Error(`„${rel}“ nicht gefunden`);
@@ -137,7 +140,8 @@ async function generate(config, { prompt, inputs = [], aspect_ratio, name }) {
   }
   addCount(saved.length);
   const st = status(config);
-  return { files: saved.map((f) => files.roots(config).reduce((rel, r) => (f.startsWith(r.dir + path.sep) ? path.join(r.name, path.relative(r.dir, f)) : rel), f)), abs: saved, text, status: st, kostenUsd: saved.length * (PRICE_USD[s.size] || 0) };
+  const jd = jarvisDir(config);
+  return { files: saved.map((f) => (f.startsWith(jd + path.sep) ? path.join('Jarvis', path.relative(jd, f)) : f)), abs: saved, text, status: st, kostenUsd: saved.length * (PRICE_USD[s.size] || 0) };
 }
 
 module.exports = { generate, status, settings, PRICE_USD, DEFAULT_MODEL };
