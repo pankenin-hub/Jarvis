@@ -2,13 +2,14 @@
 // Öffnet das HUD im Vollbild, nutzt die Grafikkarte und holt die Daten
 // (Wetter, Bitcoin, Nachrichten, Kalender), damit die Oberfläche sie anzeigen kann.
 
-const { app, BrowserWindow, ipcMain, globalShortcut, session } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, session, webContents } = require('electron');
 const path = require('path');
 const { loadConfig } = require('./config');
 const sources = require('./sources');
 const stt = require('./stt');
 const tts = require('./tts');
 const spotify = require('./spotify');
+const ducking = require('./ducking');
 const spotifyWeb = require('./spotify-web');
 const { createBrain, describeError } = require('./brain');
 
@@ -56,6 +57,15 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  // Videos im eingebauten Jarvis-Browser laufen über Jarvis' eigenen Tonkanal: dort direkt leiser stellen
+  ducking.onChange((f) => {
+    const js = f == null
+      ? `document.querySelectorAll('video,audio').forEach(e=>{if(e.__jv!=null){e.volume=e.__jv;delete e.__jv}})`
+      : `document.querySelectorAll('video,audio').forEach(e=>{if(e.__jv==null)e.__jv=e.volume;e.volume=e.__jv*${f}})`;
+    for (const wc of webContents.getAllWebContents()) {
+      if (wc.getType() === 'webview' && !wc.isDestroyed()) wc.executeJavaScript(js, true).catch(() => {});
+    }
+  });
   // Welcher Grafikchip rendert? (Intel oder NVIDIA) – steht im Protokoll
   app.getGPUInfo('complete').then((g) => {
     const dev = (g.gpuDevice || []).find((d) => d.active) || (g.gpuDevice || [])[0] || {};

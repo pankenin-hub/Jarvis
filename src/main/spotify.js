@@ -80,70 +80,7 @@ async function control(action, uri) {
   throw new Error('Unbekannte Aktion');
 }
 
-// ---------- Leiser stellen, während Jarvis spricht ----------
-function pactl(args) {
-  return new Promise((resolve) => execFile('pactl', args, { timeout: 3000 }, (err, out) => resolve(err ? '' : out)));
-}
-async function spotifyInputs() {
-  const out = await pactl(['-f', 'json', 'list', 'sink-inputs']);
-  try {
-    return JSON.parse(out)
-      .filter((s) => /spotify/i.test(`${s.properties['application.name']} ${s.properties['application.process.binary']}`))
-      .map((s) => ({ id: String(s.index), vol: s.volume && Object.values(s.volume)[0] && Object.values(s.volume)[0].value_percent }));
-  } catch {
-    return [];
-  }
-}
-// Mehrere Gründe zum Leiserstellen: 'listen' (Leertaste gedrückt, sehr leise) und 'speak' (Jarvis spricht).
-// Die Spotify-Audiokanäle werden im Hintergrund gemerkt, damit beim Drücken der Leertaste
-// sofort nur noch ein einziger schneller pactl-Aufruf nötig ist.
-const LEVELS = { listen: 8, speak: 25 };
-const reasons = new Set();
-let saved = null; // Map id -> ursprüngliche Lautstärke
-let known = []; // zuletzt gesehene Spotify-Kanäle
-async function refreshInputs() {
-  known = await spotifyInputs();
-}
-setInterval(() => { if (!saved) refreshInputs().catch(() => {}); }, 3000).unref();
-refreshInputs().catch(() => {});
-
-let queue = Promise.resolve();
-function apply() {
-  queue = queue.then(async () => {
-    if (reasons.size) {
-      const pct = Math.min(...[...reasons].map((r) => LEVELS[r] || 25));
-      if (!saved) {
-        if (!known.length) await refreshInputs();
-        if (!known.length) return;
-        saved = new Map(known.map((i) => [i.id, i.vol || '100%']));
-      }
-      await Promise.all([...saved].map(([id, vol]) => pactl(['set-sink-input-volume', id, `${Math.round((parseInt(vol) || 100) * pct / 100)}%`])));
-    } else if (saved) {
-      const old = saved;
-      saved = null;
-      await Promise.all([...old].map(([id, vol]) => pactl(['set-sink-input-volume', id, vol])));
-      refreshInputs().catch(() => {});
-    }
-  }).catch(() => {});
-  return queue;
-}
-// duck(true/false) = wegen Sprechen; duck('listen', true/false) = wegen Zuhören
-function duck(reason, on) {
-  if (typeof reason === 'boolean') [reason, on] = ['speak', reason];
-  if (on) reasons.add(reason);
-  else reasons.delete(reason);
-  return apply();
-}
-
-// Beim Beenden von Jarvis: Lautstärke sofort zurück (synchron, sonst bliebe Spotify leise)
-function restoreNow() {
-  reasons.clear();
-  if (!saved) return;
-  const { execFileSync } = require('child_process');
-  for (const [id, vol] of saved) {
-    try { execFileSync('pactl', ['set-sink-input-volume', id, vol], { timeout: 1000 }); } catch {}
-  }
-  saved = null;
-}
+// Leiserstellen (Zuhören/Sprechen) macht jetzt ducking.js für alle Programme, nicht nur Spotify.
+const { duck, restoreNow } = require('./ducking');
 
 module.exports = { status, control, duck, restoreNow };
