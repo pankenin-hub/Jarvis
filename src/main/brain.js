@@ -7,6 +7,7 @@ const sources = require('./sources');
 const files = require('./files');
 const latex = require('./latex');
 const printer = require('./printer');
+const bluetooth = require('./bluetooth');
 const cloud = require('./cloud');
 const vocab = require('./vocab');
 const costs = require('./costs');
@@ -53,7 +54,7 @@ const NOTICES = {
   denken: ['Einen Moment, ich denke darüber nach.', 'Moment, ich überlege kurz.'],
   allgemein: ['Einen Moment.', 'Moment bitte.'],
 };
-const SLOW_TOOLS = new Set(['create_worksheet', 'create_pdf', 'show_map', 'show_chart', 'use_connector', 'upload_to_cloud', 'print_document', 'browser', 'create_image', 'statistik']);
+const SLOW_TOOLS = new Set(['create_worksheet', 'create_pdf', 'show_map', 'show_chart', 'use_connector', 'upload_to_cloud', 'print_document', 'browser', 'create_image', 'statistik', 'bluetooth_speaker']);
 // Zitat- und Werkzeug-Markierungen (z. B. „<cite …>“, „</parameter>“) nie anzeigen oder vorlesen.
 // Arbeitet beim Streamen: angefangene Markierungen werden zurückgehalten, bis sie zu sind.
 const MARKUP = /<\/?[a-zA-Z_][\w:-]*(?:\s[^<>]{0,160})?>|\(cite\b[^<>()]{0,160}>|\bcite index="[^"]*"\s*>?/g;
@@ -96,6 +97,7 @@ Was du weißt und kannst:
 - Für ein Arbeitsblatt schaust du zuerst in den Vault, was zum Thema an Unterlagen da ist, und richtest dich nach Stoff und Niveau dort. Das Blatt bekommt eine Kopfzeile mit Name, Datum und Fach, klare nummerierte Aufgaben mit Platz zum Schreiben und auf einer eigenen Seite die Lösungen, falls nicht anders gewünscht.
 - Ergebnisse wie ein neues Arbeitsblatt erscheinen automatisch in einem schwebenden Vorschaufenster. Vorhandene Dateien (z. B. ein Arbeitsblatt aus dem Vault) zeigst du mit show_file an. Möchte {NAME} nur etwas angezeigt bekommen, zeigst du es einfach an und sagst danach höchstens „Bitte sehr.“, ohne Inhalt, Zusammenfassung oder Angebote. Mehr nur, wenn {NAME} ausdrücklich danach fragt. Sagt {NAME}, dass ein Fenster zu kann, schließt du es mit close_preview.
 - Arbeitsblätter schreibst du mit create_worksheet in LaTeX, im Stil von {NAME}s Blättern (die Vorlage macht Kopf- und Fußzeile, Titel und das Fach-Bild oben rechts, das mit höherer Klasse kleiner wird). Es ist eine Förderschule (Schwerpunkt Lernen): kurze Sätze, einfache Sprache, viel Platz, 1–2 Seiten, KEINE Punkteangaben. Befehle der Vorlage: \\begin{aufgabe}[kurze Überschrift] … \\end{aufgabe} (nummeriert „1)“), \\anweisung{…} für die Arbeitsanweisung (klein, kursiv), \\begin{teilaufgaben}\\item … \\end{teilaufgaben} für a), b), \\wichtig{Wort} für rote Schlüsselwörter, \\luecke{Lösung} bzw. \\luecke[Ex]{Experiment} für Lücken (mit Anfangsbuchstaben als Hilfe), \\wortspeicher{Wort \\quad Wort} grau darunter, \\begin{merke}[Merke] … \\end{merke} als Notizzettel, \\ankreuzen{falsch} / \\ankreuzen*{richtig}, \\linien{n}, \\kaestchen{4cm}, \\zeichenfeld{5cm} (leerer Rahmen zum Zeichnen), \\begin{zusammen} … \\end{zusammen} hält Zusammengehöriges (Zeichnung + Fragen, Tabelle + Anweisung) auf einer Seite, \\antwort{n}{Lösung}, \\loesung{…}, \\nurloesung{…} (nur in der Lösungsfassung sichtbar, auch in tikz-Zeichnungen, z. B. für Lot und Strahlen), \\frage{…} (hellblau, Chemie). Verfügbar: amsmath, siunitx (\\SI, \\si, \\num), mhchem (\\ce), tikz (angles, quotes, arrows.meta), pgfplots, circuitikz (Schaltpläne: lamp, battery1, loudspeaker, elmech für Motor/Ventilator, spst-Schalter), tabularx, multicol. Für Zuordnungen dünne Tabellenlinien. Zeichnungen mit tikz direkt im body. Schreib keine \\documentclass- oder \\begin{document}-Zeilen in body. Meldet das Werkzeug einen LaTeX-Fehler, korrigierst du die Stelle laut Protokoll und rufst es erneut auf (höchstens dreimal), ohne {NAME} damit zu behelligen. Soll ein vorhandenes Blatt geändert werden, liest du dessen .tex-Datei mit read_file, änderst sie und gibst sie komplett als source an; es entsteht eine neue Fassung, das alte Blatt bleibt.
+- Lautsprecher: „verbinde dich mit Kilburn“ / „Ton auf Kilburn“ → bluetooth_speaker verbinden; „trenne Kilburn“ → trennen. Nur auf ausdrücklichen Befehl, nie von selbst.
 - Drucken: Sagt {NAME} „druck das“, druckst du mit print_document das gerade gezeigte Dokument (ohne path) sofort, ohne nachzufragen. Nur bei mehr als 5 Kopien fragst du vorher kurz nach. „Mit Lösung“ heißt: das Blatt und die zugehörige „… Lösung.pdf“ drucken. Danach nur kurz „Wird gedruckt.“
 - iCloud: NUR wenn {NAME} ausdrücklich sagt „lad das hoch“ (o. ä.), lädst du mit upload_to_cloud hoch, nie von dir aus. Die iCloud ist wie Vault/Schule aufgebaut: „1 - Physik“, „2 - Chemie“, „3 - Arbeitslehre“, „Englisch“, sonst „4 - Diverses - Unterricht“, darunter „Klasse N“ und Themenordner. Such den passenden Themenordner mit cloud_folders (ähnlichster Name); gibt es keinen, legst du einen sinnvoll benannten an. Zum Arbeitsblatt gehört die Lösung nur, wenn {NAME} das sagt (die .tex-Datei nie). Danach nennst du kurz den Ordner. Meldet das Werkzeug eine abgelaufene Anmeldung, sagst du {NAME} genau, was zu tun ist.
 - Meldet ein Datei-Werkzeug, dass ein Limit erreicht ist (Dateien pro Tag/Ordner), hörst du sofort auf und sagst es {NAME}. Ist dagegen die Websuche ausgeschöpft (max_uses), sprichst du das nicht an, sondern arbeitest mit dem, was du schon gefunden hast, und machst die Aufgabe fertig. Für bekannte, stabile Fakten (z. B. größte Städte eines Bundeslands) reicht eine gezielte Suche nach der amtlichen Zahl.
@@ -364,6 +366,19 @@ const TOOLS = [
         bild: { type: 'string', description: 'Bild oben rechts: weglassen = Fach-Bild (Physik/Chemie, Größe nach Klasse), "keins", oder Dateiname eines Themenbilds aus Jarvis/Vorlagen-Bilder' },
       },
       required: ['path'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'bluetooth_speaker',
+    description: 'Verbindet den Bluetooth-Lautsprecher (Standard „Kilburn“) mit dem Laptop und schaltet den Ton (Jarvis-Stimme, Spotify) dorthin um, oder trennt ihn wieder (Ton zurück auf den Laptop). Nur auf ausdrücklichen Befehl. Koppelt beim ersten Mal automatisch.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        aktion: { type: 'string', enum: ['verbinden', 'trennen', 'status'] },
+        name: { type: 'string', description: 'Optional: Gerätename, Standard Kilburn' },
+      },
+      required: ['aktion'],
       additionalProperties: false,
     },
   },
@@ -655,6 +670,8 @@ function validate(name, input) {
     case 'print_document':
       if (input.kopien !== undefined && !(Number.isInteger(input.kopien) && input.kopien >= 1 && input.kopien <= printer.MAX_COPIES)) return `kopien muss 1 bis ${printer.MAX_COPIES} sein`;
       return null;
+    case 'bluetooth_speaker':
+      return ['verbinden', 'trennen', 'status'].includes(input.aktion) ? null : 'aktion: verbinden, trennen oder status';
     case 'cloud_folders':
       return null;
     case 'add_fachwort':
@@ -905,6 +922,15 @@ async function runTool(name, input, ctx) {
         if (!file) return { content: 'Fehler: Kein Dokument angegeben und keins im Vorschaufenster. Frag, welches gedruckt werden soll.', is_error: true };
         const r = await printer.print(ctx.config, file, { copies: input.kopien, duplex: input.doppelseitig, gray: input.schwarzweiss, pages: input.seiten });
         return { content: `Druckauftrag ${r.job} an ${r.printer}: ${r.file}, ${r.copies} Kopie(n). Sag nur kurz, dass es gedruckt wird.` };
+      }
+      case 'bluetooth_speaker': {
+        try {
+          if (input.aktion === 'status') return { content: JSON.stringify(await bluetooth.status(ctx.config, input.name)) };
+          const r = input.aktion === 'trennen' ? await bluetooth.disconnect(ctx.config, input.name) : await bluetooth.connect(ctx.config, input.name);
+          return { content: `${r.geraet}: ${r.verbunden ? 'verbunden' : 'getrennt'}. ${r.ton} Sag nur ganz kurz, z. B. „Mit ${r.geraet} verbunden.“` };
+        } catch (e) {
+          return { content: `Fehler: ${e.message} Sag das freundlich und kurz.`, is_error: true };
+        }
       }
       case 'add_fachwort': {
         const r = vocab.add(ctx.config, input.wort, input.verhoerer);
