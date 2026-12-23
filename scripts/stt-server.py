@@ -74,6 +74,28 @@ def load(model_name, device, compute):
     return m, round((time.time() - t) * 1000)
 
 
+def collapse_repeats(text):
+    """Wiederholungen wie „Aho, Aho, Aho“ oder „Wärmeleitung, …, Wärmeleitung“ auf einmal kürzen."""
+    words = text.split()
+    out = []
+    for w in words:
+        key = w.strip(",.!?;:").lower()
+        if len(out) >= 1 and out[-1].strip(",.!?;:").lower() == key:
+            continue
+        out.append(w)
+    # Ganze Phrasen (bis 4 Wörter), die sich direkt wiederholen, nur einmal behalten
+    for n in (4, 3, 2):
+        i = 0
+        while i + 2 * n <= len(out):
+            a = [x.strip(",.!?;:").lower() for x in out[i:i + n]]
+            b = [x.strip(",.!?;:").lower() for x in out[i + n:i + 2 * n]]
+            if a == b:
+                del out[i + n:i + 2 * n]
+            else:
+                i += 1
+    return " ".join(out)
+
+
 def main():
     model_name = os.environ.get("JARVIS_STT_MODEL", "large-v3-turbo")
     want = os.environ.get("JARVIS_STT_DEVICE", "auto")
@@ -112,8 +134,14 @@ def main():
                 condition_on_previous_text=False,
                 initial_prompt=head.get("prompt") or None,
                 hotwords=head.get("hotwords") or None,
+                temperature=[0.0, 0.2, 0.4],
+                compression_ratio_threshold=2.4,
+                log_prob_threshold=-1.0,
+                no_speech_threshold=0.6,
             )
-            text = " ".join(s.text.strip() for s in segments).strip()
+            # Unsichere Stücke (eher Geräusch als Sprache) verwerfen
+            kept = [s.text.strip() for s in segments if not (s.no_speech_prob > 0.6 and s.avg_logprob < -1.0)]
+            text = collapse_repeats(" ".join(kept).strip())
             say({"text": text, "ms": round((time.time() - t) * 1000)})
         except Exception as e:
             say({"error": str(e)[:300]})

@@ -51,8 +51,10 @@ function frame(buf) { const h = Buffer.alloc(4); h.writeUInt32LE(buf.length, 0);
 
 async function fwTranscribe(config, audio) {
   await startFw(config);
-  const words = vocab.words(config).slice(0, 60);
-  const head = Buffer.from(JSON.stringify({ prompt: words.length ? `Fachwörter: ${words.join(', ')}.` : '', hotwords: words.join(' ') }));
+  // Kein Fachwörter-Prompt mehr: bei Musik/Geräusch im Hintergrund gab das Modell sonst
+  // einfach Wörter aus der Liste wieder („Wärmeleitung, Verbraucher, …“). Fachwörter
+  // korrigiert danach weiterhin vocab.fix.
+  const head = Buffer.from(JSON.stringify({ prompt: 'Jarvis.' }));
   return new Promise((resolve, reject) => {
     fw.queue.push({ resolve, reject });
     fw.proc.stdin.write(Buffer.concat([frame(head), frame(Buffer.from(audio.buffer, audio.byteOffset, audio.byteLength))]));
