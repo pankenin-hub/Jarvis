@@ -71,6 +71,22 @@ async function sinkFor(mac) {
   return null;
 }
 
+async function defaultSource() {
+  const r = await run('pactl', ['get-default-source'], 5000);
+  return r.ok ? r.out.trim() : null;
+}
+
+// Kilburn nur als Lautsprecher: Musikprofil (A2DP, guter Klang) erzwingen und das
+// Laptop-Mikrofon behalten, sonst hört Jarvis über das schlechte Lautsprecher-Mikro.
+async function keepLaptopMic(mac, micBefore) {
+  const card = `bluez_card.${mac.replace(/:/g, '_')}`;
+  for (const prof of ['a2dp-sink', 'a2dp_sink', 'a2dp-sink-sbc']) {
+    if ((await run('pactl', ['set-card-profile', card, prof], 5000)).ok) break;
+  }
+  const now = await defaultSource();
+  if (micBefore && !/bluez/i.test(micBefore) && now !== micBefore) await run('pactl', ['set-default-source', micBefore], 5000);
+}
+
 async function defaultSink() {
   const r = await run('pactl', ['get-default-sink'], 5000);
   return r.ok ? r.out.trim() : null;
@@ -103,6 +119,7 @@ async function connect(config, name) {
   }
   if (!st.trusted) await ctl('trust', dev.mac);
 
+  const micBefore = await defaultSource();
   if (!st.connected) {
     await run('bluetoothctl', ['connect', dev.mac], 25000);
     for (let i = 0; i < 6 && !(st = await info(dev.mac)).connected; i++) await sleep(1000);
@@ -110,6 +127,7 @@ async function connect(config, name) {
   }
 
   const sink = await sinkFor(dev.mac);
+  await keepLaptopMic(dev.mac, micBefore);
   let ton = 'Ton läuft weiter über den bisherigen Ausgang (Audio-Ausgang des Lautsprechers nicht gefunden).';
   if (sink) {
     const before = await defaultSink();
@@ -143,4 +161,4 @@ async function status(config, name) {
   return { geraet: dev.name, bekannt: true, gekoppelt: st.paired, verbunden: st.connected, tonausgabe: await defaultSink() };
 }
 
-module.exports = { connect, disconnect, status, parseDevices, DEFAULT_NAME };
+module.exports = { keepLaptopMic, connect, disconnect, status, parseDevices, DEFAULT_NAME };
