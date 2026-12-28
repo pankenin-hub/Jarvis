@@ -20,7 +20,8 @@ const CLOUD = new Set(['google', 'gemini', 'elevenlabs']);
 
 const DEFAULTS = {
   google: { voice: 'de-DE-Chirp3-HD-Charon', rate: 1.0 },
-  gemini: { model: 'gemini-3.8-flash-tts', voice: 'Charon', style: 'Ruhig, trocken und höflich, wie ein britischer Butler, aber auf Deutsch. Flüssig und nicht zu langsam.' },
+  // Iapetus: Erics Wahl (2026-12-28); tempo = Abspieltempo (1.1 = 10 % schneller, Tonhöhe bleibt)
+  gemini: { model: 'gemini-3.8-flash-tts', voice: 'Iapetus', tempo: 1.1, style: 'Ruhig, trocken und höflich, wie ein britischer Butler, aber auf Deutsch. Zügig und flüssig, ohne lange Pausen.' },
   // George: warme, ruhige Männerstimme aus der ElevenLabs-Bibliothek; spricht mit eleven_flash_v2_5 auch Deutsch
   elevenlabs: { model: 'eleven_flash_v2_5', voiceId: 'JBFqnCBsd6RMkjVDRZzb' },
 };
@@ -204,6 +205,17 @@ async function synthesize(config, engine, text, base) {
   }
   const file = `${base}.${r.ext}`;
   fs.writeFileSync(file, r.data);
+  const tempo = Number(s.tempo) || 1;
+  if (Math.abs(tempo - 1) > 0.01) {
+    const out = `${base}-t.wav`;
+    try {
+      await new Promise((res, rej) => require('child_process').execFile('ffmpeg', ['-y', '-loglevel', 'error', '-i', file, '-filter:a', `atempo=${Math.min(2, Math.max(0.5, tempo))}`, out], { timeout: 10000 }, (e) => (e ? rej(e) : res())));
+      fs.unlink(file, () => {});
+      return out;
+    } catch {
+      return file; // ohne ffmpeg eben in normalem Tempo
+    }
+  }
   return file;
 }
 
