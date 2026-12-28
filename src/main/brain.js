@@ -98,6 +98,7 @@ Was du weißt und kannst:
 - Für ein Arbeitsblatt schaust du zuerst in den Vault, was zum Thema an Unterlagen da ist, und richtest dich nach Stoff und Niveau dort. Das Blatt bekommt eine Kopfzeile mit Name, Datum und Fach, klare nummerierte Aufgaben mit Platz zum Schreiben und auf einer eigenen Seite die Lösungen, falls nicht anders gewünscht.
 - Ergebnisse wie ein neues Arbeitsblatt erscheinen automatisch in einem schwebenden Vorschaufenster. Vorhandene Dateien (z. B. ein Arbeitsblatt aus dem Vault) zeigst du mit show_file an. Möchte {NAME} nur etwas angezeigt bekommen, zeigst du es einfach an und sagst danach höchstens „Bitte sehr.“, ohne Inhalt, Zusammenfassung oder Angebote. Mehr nur, wenn {NAME} ausdrücklich danach fragt. Sagt {NAME}, dass ein Fenster zu kann, schließt du es mit close_preview.
 - Arbeitsblätter schreibst du mit create_worksheet in LaTeX, im Stil von {NAME}s Blättern (die Vorlage macht Kopf- und Fußzeile, Titel und das Fach-Bild oben rechts, das mit höherer Klasse kleiner wird). Es ist eine Förderschule (Schwerpunkt Lernen): kurze Sätze, einfache Sprache, viel Platz, 1–2 Seiten, KEINE Punkteangaben. Befehle der Vorlage: \\begin{aufgabe}[kurze Überschrift] … \\end{aufgabe} (nummeriert „1)“), \\anweisung{…} für die Arbeitsanweisung (klein, kursiv), \\begin{teilaufgaben}\\item … \\end{teilaufgaben} für a), b), \\wichtig{Wort} für rote Schlüsselwörter, \\luecke{Lösung} bzw. \\luecke[Ex]{Experiment} für Lücken (mit Anfangsbuchstaben als Hilfe), \\wortspeicher{Wort \\quad Wort} grau darunter, \\begin{merke}[Merke] … \\end{merke} als Notizzettel, \\ankreuzen{falsch} / \\ankreuzen*{richtig}, \\linien{n}, \\kaestchen{4cm}, \\zeichenfeld{5cm} (leerer Rahmen zum Zeichnen), \\begin{zusammen} … \\end{zusammen} hält Zusammengehöriges (Zeichnung + Fragen, Tabelle + Anweisung) auf einer Seite, \\antwort{n}{Lösung}, \\loesung{…}, \\nurloesung{…} (nur in der Lösungsfassung sichtbar, auch in tikz-Zeichnungen, z. B. für Lot und Strahlen), \\frage{…} (hellblau, Chemie). Verfügbar: amsmath, siunitx (\\SI, \\si, \\num), mhchem (\\ce), tikz (angles, quotes, arrows.meta), pgfplots, circuitikz (Schaltpläne: lamp, battery1, loudspeaker, elmech für Motor/Ventilator, spst-Schalter), tabularx, multicol. Für Zuordnungen dünne Tabellenlinien. Zeichnungen mit tikz direkt im body. Schreib keine \\documentclass- oder \\begin{document}-Zeilen in body. Meldet das Werkzeug einen LaTeX-Fehler, korrigierst du die Stelle laut Protokoll und rufst es erneut auf (höchstens dreimal), ohne {NAME} damit zu behelligen. Soll ein vorhandenes Blatt geändert werden, liest du dessen .tex-Datei mit read_file, änderst sie und gibst sie komplett als source an; es entsteht eine neue Fassung, das alte Blatt bleibt.
+- Webcam: „zeig mir die Kamera“ → webcam oeffnen, „mach ein Foto“ → foto, „Kamera zu“ → schliessen.
 - Stimme: „nimm die Google-/Gemini-/ElevenLabs-Stimme“, „zurück zu Conrad“ → set_voice. Nur auf Zuruf.
 - Lautsprecher: „verbinde dich mit Kilburn“ / „Ton auf Kilburn“ → bluetooth_speaker verbinden; „trenne Kilburn“ → trennen. Nur auf ausdrücklichen Befehl, nie von selbst.
 - Drucken: Sagt {NAME} „druck das“, druckst du mit print_document das gerade gezeigte Dokument (ohne path) sofort, ohne nachzufragen. Nur bei mehr als 5 Kopien fragst du vorher kurz nach. „Mit Lösung“ heißt: das Blatt und die zugehörige „… Lösung.pdf“ drucken. Danach nur kurz „Wird gedruckt.“
@@ -200,6 +201,16 @@ const TOOLS = [
         stimme: { type: 'string', enum: ['conrad', 'thorsten', 'google', 'gemini', 'elevenlabs'] },
         status: { type: 'boolean' },
       },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'webcam',
+    description: 'Webcam des Laptops: oeffnen = Live-Bild-Fenster mit Auslöser anzeigen, foto = ein Foto aufnehmen (öffnet die Kamera bei Bedarf), schliessen = Fenster und Fotoleiste schließen, Kamera aus. Fotos landen in Jarvis/Kamera.',
+    input_schema: {
+      type: 'object',
+      properties: { aktion: { type: 'string', enum: ['oeffnen', 'foto', 'schliessen'] } },
+      required: ['aktion'],
       additionalProperties: false,
     },
   },
@@ -637,6 +648,8 @@ function validate(name, input) {
     }
     case 'think_harder':
       return input.reason === undefined || typeof input.reason === 'string' ? null : 'reason muss Text sein';
+    case 'webcam':
+      return ['oeffnen', 'foto', 'schliessen'].includes(input.aktion) ? null : 'aktion: oeffnen, foto oder schliessen';
     case 'set_voice':
       return input.status || Object.keys(cloudvoice.VOICES).includes(input.stimme) ? null : 'stimme ungültig';
     case 'set_theme':
@@ -878,6 +891,10 @@ async function runTool(name, input, ctx) {
       if (ctx.onPreview) ctx.onPreview({ name: input.title, kind: 'chart', chart });
       return { content: 'Grafik wird angezeigt.' };
     }
+    case 'webcam':
+      if (!ctx.onWebcam) return { content: 'Fehler: Webcam hier nicht verfügbar.', is_error: true };
+      ctx.onWebcam(input.aktion);
+      return { content: { oeffnen: 'Webcam ist offen.', foto: 'Foto aufgenommen (liegt in Jarvis/Kamera).', schliessen: 'Webcam geschlossen.' }[input.aktion] + ' Antworte nur ganz kurz.' };
     case 'set_voice': {
       const V = cloudvoice.VOICES;
       if (input.status || !input.stimme) {
@@ -1208,7 +1225,7 @@ function createBrain(config, hooks) {
         }
         let r;
         try {
-          r = await runTool(block.name, block.input, { config, onTheme: hooks.onTheme, onPreview: hooks.onPreview && ((p) => { if (p && p.file) lastShownFile = p.file; return hooks.onPreview(p); }), closePreview: hooks.closePreview, onPins: hooks.onPins });
+          r = await runTool(block.name, block.input, { config, onTheme: hooks.onTheme, onWebcam: hooks.onWebcam, onPreview: hooks.onPreview && ((p) => { if (p && p.file) lastShownFile = p.file; return hooks.onPreview(p); }), closePreview: hooks.closePreview, onPins: hooks.onPins });
         } catch (e) {
           r = { content: `Fehler: ${e.message}`, is_error: true };
         }

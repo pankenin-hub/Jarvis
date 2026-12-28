@@ -445,3 +445,38 @@ body:not(.recording) .wave i { transition: none; }
 .preview.big.in { opacity: 1; transform: translate(-50%, -50%) scale(1); animation: none; }
 .preview.big.out { opacity: 0; transform: translate(-50%, -46%) scale(0.92); }
 .preview.big img { display: block; max-width: 80vw; max-height: calc(80vh - 34px); width: auto; height: auto; object-fit: contain; border-radius: 0 0 12px 12px; background: #111; }
+
+/* Webcam: Live-Fenster mit Auslöser, Fotos als gestaffelte Miniaturen rechts daneben */
+.webcam { position: fixed; left: 50%; top: 50%; z-index: 30; display: flex; align-items: flex-start; gap: 18px;
+  transform: translate(-50%, -48%) scale(0.95); opacity: 0; transition: opacity 0.4s ease, transform 0.5s cubic-bezier(.2,.8,.2,1); pointer-events: auto; }
+.webcam.in { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.webcam.out { opacity: 0; transform: translate(-50%, -48%) scale(0.95); }
+.webcam .cam-win { width: min(52vw, 900px); border-radius: 14px; overflow: hidden;
+  background: linear-gradient(160deg, rgba(255,255,255,0.14), rgba(255,255,255,0.04));
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: 0 0 28px color-mix(in srgb, var(--accent) 45%, transparent), 0 30px 60px rgba(0,0,0,0.55); }
+.webcam header { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px 0 12px; font-size: 12px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
+.webcam header .dot { width: 7px; height: 7px; border-radius: 50%; background: #ff3b3b; box-shadow: 0 0 8px #ff3b3b; animation: cam-rec 1.6s ease-in-out infinite; }
+@keyframes cam-rec { 50% { opacity: 0.35; } }
+.webcam header .p-close { margin-left: auto; width: 26px; height: 26px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.25); color: #fff; cursor: pointer; }
+.webcam header .p-close:hover { border-color: var(--accent); }
+.webcam .cam-view { position: relative; aspect-ratio: 16 / 9; background: #000; }
+.webcam video { display: block; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); /* wie ein Spiegel */ }
+.webcam .cam-msg { position: absolute; inset: 0; display: grid; place-items: center; color: #ddd; font-size: 14px; pointer-events: none; }
+.webcam .cam-shutter { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: 64px; height: 64px; border-radius: 50%;
+  border: 3px solid #fff; background: rgba(255,255,255,0.15); cursor: pointer; display: grid; place-items: center; box-shadow: 0 0 18px rgba(0,0,0,0.5); }
+.webcam .cam-shutter span { width: 46px; height: 46px; border-radius: 50%; background: #fff; transition: transform 0.12s; }
+.webcam .cam-shutter:hover span { background: var(--accent); }
+.webcam .cam-shutter:active span { transform: scale(0.85); }
+.webcam .cam-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.webcam .cam-flash.go { animation: cam-flash 0.35s ease-out; }
+@keyframes cam-flash { 0% { opacity: 0.85; } 100% { opacity: 0; } }
+.webcam .cam-strip { display: none; flex-direction: column; gap: 10px; width: min(13vw, 220px); }
+.webcam.has-shots .cam-strip { display: flex; }
+.webcam .cam-thumbs { display: flex; flex-direction: column; gap: 8px; }
+.webcam .cam-thumbs img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; transform: scaleX(-1) translateX(calc(var(--i) * -8px)); /* gestaffelt */
+  border-radius: 8px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 6px 18px rgba(0,0,0,0.5); opacity: calc(1 - var(--i) * 0.1); }
+.webcam .cam-thumbs img:first-child { box-shadow: 0 0 14px var(--accent), 0 6px 18px rgba(0,0,0,0.5); }
+.webcam .cam-icons { display: flex; flex-wrap: wrap; gap: 5px; }
+.webcam .cam-icon { width: 22px; height: 22px; border-radius: 5px; background-size: cover; background-position: center; transform: scaleX(-1);
+  border: 1px solid rgba(255,255,255,0.35); opacity: 0.8; }

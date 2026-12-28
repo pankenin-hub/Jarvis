@@ -163,6 +163,7 @@ app.whenReady().then(() => {
     // Kurzer Zwischensatz, wenn eine Antwort dauert (nur gesprochen, nicht Teil der Antwort)
     onNotice: (t) => { if (speaker) { console.log('[Jarvis] Zwischensatz:', t); speaker.push(`${t} `); } },
     onTheme: (theme) => send('ui:theme', theme),
+    onWebcam: (aktion) => send('ui:webcam', aktion),
     onPins: (p) => send('ui:pins', p),
     onPreview: (p) => {
       const id = `p${Date.now()}`;
@@ -218,6 +219,23 @@ app.whenReady().then(() => {
     return asking;
   });
   ipcMain.handle('brain:reset', () => brain.reset());
+  // Webcam-Fotos: ~/Jarvis/Kamera/JJJJ-MM-TT_HH-MM-SS.jpg (nie überschreiben; von Ordner-Limits ausgenommen)
+  ipcMain.handle('cam:save', (_e, bytes) => {
+    const fs = require('fs');
+    const os = require('os');
+    const path = require('path');
+    const buf = Buffer.from(bytes);
+    if (buf.length > 15 * 1024 * 1024 || buf[0] !== 0xff || buf[1] !== 0xd8) return { ok: false };
+    const dir = path.join((config.files && config.files.workDir) || path.join(os.homedir(), 'Jarvis'), 'Kamera');
+    fs.mkdirSync(dir, { recursive: true });
+    const d = new Date();
+    const p2 = (n) => String(n).padStart(2, '0');
+    const stamp = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}_${p2(d.getHours())}-${p2(d.getMinutes())}-${p2(d.getSeconds())}`;
+    let file = path.join(dir, `${stamp}.jpg`);
+    for (let i = 2; fs.existsSync(file); i++) file = path.join(dir, `${stamp} (${i}).jpg`);
+    fs.writeFileSync(file, buf, { flag: 'wx' });
+    return { ok: true, file };
+  });
   // Leertaste: Musik sofort leise (ohne auf eine Antwort zu warten)
   ipcMain.on('spotify:duck', (_e, on) => spotify.duck('listen', !!on));
   ipcMain.handle('tts:stop', () => tts.stop());

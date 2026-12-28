@@ -7,6 +7,7 @@ import { showChart, closeChart } from './charts.js';
 import { DEMO } from './demo.js';
 import { weatherInfo } from './weather-codes.js';
 import { openWeb, sizeWeb, close as closeWeb } from './webpanel.js';
+import { openWebcam, closeWebcam, takePhoto } from './webcam.js';
 
 // In der App kommt `window.jarvis` aus dem Hauptprozess. Im normalen Browser
 // (z. B. zum Testen) gibt es das nicht: dann zeigen wir Beispieldaten.
@@ -416,6 +417,7 @@ if (api.onDelta) {
     setLabel(labels[name] || 'ARBEITE …', true);
   });
   api.onTheme((t) => applyTheme(t));
+  if (api.onWebcam) api.onWebcam((a) => (a === 'schliessen' ? closeWebcam() : a === 'foto' ? openWebcam().then(() => setTimeout(takePhoto, 400)) : openWebcam()));
   if (api.onPreview) {
     api.onPreview((p) => (p.kind === 'chart' ? showChart(p, (id) => api.previewClosed && api.previewClosed(id)) : showPreview(p)));
     api.onPreviewClose((id) => closeChart(id) || closePreview(id));
