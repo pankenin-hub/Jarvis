@@ -437,3 +437,11 @@ body:not(.recording) .wave i { transition: none; }
 .chart .m-legend > i { display: inline-block; width: 140px; height: 9px; border-radius: 5px; }
 .chart .m-legend .m-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle, #bfefff, #3fb4ff 60%, transparent 70%); }
 .chart .m-nodata { margin-left: 10px; } .chart .m-nodata i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; background: rgba(255,255,255,.12); }
+
+/* KI-Bild groß: mittig, schwebend über allem, max. 80 % der Bildschirmfläche */
+.preview.big { left: 50%; top: 50%; width: auto; height: auto; max-width: 80vw; max-height: 80vh; z-index: 1000; pointer-events: auto;
+  transform: translate(-50%, -46%) scale(0.92); opacity: 0; transition: opacity 0.4s ease, transform 0.5s cubic-bezier(.2,.8,.2,1);
+  box-shadow: 0 0 0 1px var(--accent), 0 0 40px rgba(0,0,0,0.6), 0 0 60px var(--accent); }
+.preview.big.in { opacity: 1; transform: translate(-50%, -50%) scale(1); animation: none; }
+.preview.big.out { opacity: 0; transform: translate(-50%, -46%) scale(0.92); }
+.preview.big img { display: block; max-width: 80vw; max-height: calc(80vh - 34px); width: auto; height: auto; object-fit: contain; border-radius: 0 0 12px 12px; background: #111; }

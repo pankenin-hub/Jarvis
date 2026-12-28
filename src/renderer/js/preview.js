@@ -23,7 +23,8 @@ function freeCorner(list = CORNERS) {
 }
 
 
-export function showPreview({ id, name, kind, html, pages, file }) {
+export function showPreview({ id, name, kind, html, pages, file, big }) {
+  if (big) return showBig({ id, name, pages, file });
   const isPage = kind === 'images' || kind === 'page';
   if (open.size >= (isPage ? 2 : 4)) closePreview([...open.keys()][0]);
   // Ist links der Browser offen, bleiben Fenster auf der rechten Seite
@@ -68,6 +69,41 @@ export function showPreview({ id, name, kind, html, pages, file }) {
   }
   requestAnimationFrame(() => el.classList.add('in'));
   open.set(id, { el, corner, frame });
+}
+
+// KI-Bild: mittig über allem, höchstens 80 % von Breite und Höhe, ohne Verzerrung
+function showBig({ id, name, pages, file }) {
+  for (const [k, p] of open) if (p.big) closePreview(k); // immer nur ein großes Bild
+  const src = (pages || []).find((s) => /^data:image\//.test(s));
+  if (!src) return;
+  const el = document.createElement('section');
+  el.className = 'preview big';
+  el.setAttribute('aria-label', `Bild: ${name}`);
+  const head = document.createElement('header');
+  head.innerHTML = `<span class="dot"></span><span class="name"></span><span class="file"></span><button type="button" class="p-close" title="Schließen" aria-label="Schließen">✕</button>`;
+  head.querySelector('.name').textContent = name;
+  head.querySelector('.file').textContent = file || '';
+  head.querySelector('.p-close').addEventListener('click', () => {
+    closePreview(id);
+    window.jarvis && window.jarvis.previewClosed && window.jarvis.previewClosed(id);
+  });
+  const img = document.createElement('img');
+  img.alt = name || '';
+  // Auf ca. 80 % des Bildschirms vergrößern bzw. verkleinern (Seitenverhältnis bleibt)
+  const fit = () => {
+    if (!img.naturalWidth) return;
+    const k = Math.min((window.innerWidth * 0.8) / img.naturalWidth, (window.innerHeight * 0.8 - 34) / img.naturalHeight);
+    img.style.width = `${Math.round(img.naturalWidth * k)}px`;
+    img.style.height = `${Math.round(img.naturalHeight * k)}px`;
+  };
+  img.addEventListener('load', fit);
+  window.addEventListener('resize', fit);
+  img.src = src;
+  el.append(head, img);
+  el.addEventListener('mousedown', (e) => e.preventDefault()); // Fokus bleibt beim HUD (Leertaste)
+  document.body.append(el);
+  requestAnimationFrame(() => el.classList.add('in'));
+  open.set(id, { el, corner: 'center', big: true });
 }
 
 export function closePreview(id) {

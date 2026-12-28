@@ -780,7 +780,7 @@ async function runTool(name, input, ctx) {
         const rel = r.files[0];
         if (ctx.onPreview && rel && !require('path').isAbsolute(rel)) {
           const shown = await files.renderPages(ctx.config, rel);
-          ctx.onPreview({ name: name || 'KI-Bild', file: rel, ...shown });
+          ctx.onPreview({ name: name || 'KI-Bild', file: rel, ...shown, big: true }); // groß, mittig, über allem
         }
         return { content: `Bild erzeugt und gespeichert: ${r.files.join(', ')}. Diesen Monat ${r.status.erzeugt} von ${r.status.limit} Bildern verbraucht, noch ${r.status.uebrig} übrig.${r.text ? ' Hinweis von Google: ' + r.text.slice(0, 200) : ''}` };
       } catch (err) {
