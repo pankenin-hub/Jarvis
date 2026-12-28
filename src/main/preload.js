@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('jarvis', {
   onWebOpen: (fn) => ipcRenderer.on('web:open', (_e, p) => fn(p)),
   onWebSize: (fn) => ipcRenderer.on('web:size', (_e, m) => fn(m)),
   onWebClose: (fn) => ipcRenderer.on('web:close', () => fn()),
+  designChanged: (name) => ipcRenderer.send('ui:design', name),
   onWebcam: (fn) => ipcRenderer.on('ui:webcam', (_e, a) => fn(a)),
   savePhoto: (bytes) => ipcRenderer.invoke('cam:save', bytes),
   onSpeaking: (fn) => ipcRenderer.on('tts:state', (_e, on) => fn(on)),

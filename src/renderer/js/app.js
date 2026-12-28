@@ -27,6 +27,7 @@ function applyTheme(name) {
   $('theme-name').textContent = THEMES[name];
   scene.setTheme(name);
   localStorage.setItem('jarvis.theme', name);
+  if (window.jarvis && window.jarvis.designChanged) window.jarvis.designChanged(name); // für die Grafikkarten-Wahl beim nächsten Start
 }
 function nextTheme() {
   const keys = Object.keys(THEMES);

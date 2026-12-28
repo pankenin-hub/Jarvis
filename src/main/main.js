@@ -13,12 +13,26 @@ const ducking = require('./ducking');
 const spotifyWeb = require('./spotify-web');
 const { createBrain, describeError } = require('./brain');
 
+// Sparsames 2D-Design „Dendrit“: dann die stromsparende Intel-Grafik statt der GTX 1070 nehmen
+// (die große Grafikkarte bleibt aus, der Laptop wird kühler). Das zuletzt gewählte Design steht
+// in userData/design.txt. Wechsel zwischen 2D und 3D wirkt beim nächsten Start. config.gpu:
+// "auto" (Standard), "nvidia" (immer groß) oder "intel" (immer sparsam).
+const fsSync = require('fs');
+const DESIGN_FILE = path.join(app.getPath('userData'), 'design.txt');
+const lastDesign = (() => { try { return fsSync.readFileSync(DESIGN_FILE, 'utf8').trim(); } catch { return ''; } })();
+const gpuChoice = (loadConfig().gpu || 'auto').toLowerCase();
+const saveGpu = gpuChoice === 'intel' || (gpuChoice === 'auto' && lastDesign === 'dendrit');
+if (saveGpu) {
+  for (const k of ['__NV_PRIME_RENDER_OFFLOAD', '__NV_PRIME_RENDER_OFFLOAD_PROVIDER', '__GLX_VENDOR_LIBRARY_NAME', '__VK_LAYER_NV_optimus', 'DRI_PRIME']) delete process.env[k];
+  console.log('[Jarvis] Sparsames Design: Intel-Grafik statt GTX 1070');
+}
+
 // GPU-Beschleunigung auch dann erzwingen, wenn Chromium den Treiber sonst sperren würde
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
 app.commandLine.appendSwitch('enable-gpu-rasterization');
 app.commandLine.appendSwitch('enable-zero-copy');
-// Auf Laptops mit zwei Grafikchips die starke (dedizierte) GPU bevorzugen
-app.commandLine.appendSwitch('force_high_performance_gpu');
+// Auf Laptops mit zwei Grafikchips die starke (dedizierte) GPU bevorzugen – außer im Sparmodus
+if (!saveGpu) app.commandLine.appendSwitch('force_high_performance_gpu');
 // Touchscreen: Wischen/Tippen im HUD (läuft über XWayland, daher ausdrücklich einschalten)
 app.commandLine.appendSwitch('touch-events', 'enabled');
 // Videos im eingebauten Browser ohne Hardware-Dekodierung: schont den Grafikkontext der Kugel
@@ -219,6 +233,9 @@ app.whenReady().then(() => {
     return asking;
   });
   ipcMain.handle('brain:reset', () => brain.reset());
+  ipcMain.on('ui:design', (_e, name) => {
+    if (/^[a-z]{2,20}$/.test(String(name))) try { fsSync.writeFileSync(DESIGN_FILE, String(name)); } catch {}
+  });
   // Webcam-Fotos: ~/Jarvis/Kamera/JJJJ-MM-TT_HH-MM-SS.jpg (nie überschreiben; von Ordner-Limits ausgenommen)
   ipcMain.handle('cam:save', (_e, bytes) => {
     const fs = require('fs');

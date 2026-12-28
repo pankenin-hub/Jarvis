@@ -61,7 +61,9 @@ export function createDendrit(canvas) {
   function frame(now) {
     if (!alive) return;
     requestAnimationFrame(frame);
-    if (now - last < 33) return; // höchstens 30 Bilder/s
+    // Ruhig: 15 Bilder/s; beim Zuhören/Sprechen 30 Bilder/s (spart im Leerlauf die Hälfte)
+    const active = listenTarget > 0 || target > 0.02 || level > 0.02;
+    if (now - last < (active ? 33 : 66)) return;
     last = now;
     const speed = reduce.matches ? 0.25 : 1;
     const t = ((now - t0) / 1000) * speed;
@@ -70,9 +72,11 @@ export function createDendrit(canvas) {
     const rot = t * 0.03;
 
     // Nachleuchten: Altes langsam durchsichtig machen (der HUD-Hintergrund bleibt sichtbar)
+    // Nur der Bereich um die Kugel wird bearbeitet (nicht der ganze Bildschirm)
+    const bx = Math.max(0, cx - R * 1.35), by = Math.max(0, cy - R * 1.35), bs = R * 2.7;
     ctx.globalCompositeOperation = 'destination-out';
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(bx, by, bs, bs);
 
     // Oranger Schein beim Zuhören (wie bei den anderen Designs)
     ctx.globalCompositeOperation = 'source-over';
