@@ -34,13 +34,22 @@ function volOf(s) {
   return (ch && ch.value_percent) || '100%';
 }
 
+let ownLow = []; // eigene Kanäle mit zu leiser (z. B. vom System gemerkter) Lautstärke
 async function otherInputs() {
   const out = await pactl(['-f', 'json', 'list', 'sink-inputs']);
   try {
-    return JSON.parse(out).filter((s) => !isOwn(s.properties || {})).map((s) => ({ id: String(s.index), vol: volOf(s) }));
+    const all = JSON.parse(out);
+    ownLow = all.filter((s) => isOwn(s.properties || {}) && (parseInt(volOf(s)) < 95 || s.mute)).map((s) => String(s.index));
+    return all.filter((s) => !isOwn(s.properties || {})).map((s) => ({ id: String(s.index), vol: volOf(s) }));
   } catch {
     return [];
   }
+}
+// Jarvis' eigene Stimme immer voll laut (das System merkt sich sonst eine einmal abgesenkte Lautstärke)
+async function fixOwn() {
+  const ids = ownLow;
+  ownLow = [];
+  await Promise.all(ids.flatMap((id) => [pactl(['set-sink-input-volume', id, '100%']), pactl(['set-sink-input-mute', id, '0'])]));
 }
 
 const reasons = new Set();
@@ -58,6 +67,7 @@ async function lowerAll() {
   const ids = new Set(now.map((i) => i.id));
   for (const id of [...saved.keys()]) if (!ids.has(id)) saved.delete(id); // Tab/Programm zu
   for (const i of now) if (!saved.has(i.id)) saved.set(i.id, i.vol);
+  await fixOwn();
   await Promise.all([...saved].map(([id, vol]) => pactl(['set-sink-input-volume', id, scaled(vol, pct)])));
 }
 
