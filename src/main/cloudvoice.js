@@ -31,8 +31,8 @@ function settings(config, engine) {
   const v = (config.voice && config.voice[engine]) || {};
   const s = { ...DEFAULTS[engine], ...(config[top] || {}), ...v };
   if (!s.apiKey && config[top] && config[top].apiKey) s.apiKey = config[top].apiKey;
-  // Gemini: gleicher Google-AI-Studio-Schlüssel wie für die KI-Bilder
-  if (engine === 'gemini' && !s.apiKey && config.images && config.images.apiKey) s.apiKey = config.images.apiKey;
+  // Gemini (und Google, wenn im selben Projekt die Cloud Text-to-Speech API an ist): gleicher Schlüssel wie für die KI-Bilder
+  if ((engine === 'gemini' || engine === 'google') && !s.apiKey && config.images && config.images.apiKey) s.apiKey = config.images.apiKey;
   return s;
 }
 
