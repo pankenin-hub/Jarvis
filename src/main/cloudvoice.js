@@ -21,7 +21,7 @@ const CLOUD = new Set(['google', 'gemini', 'elevenlabs']);
 const DEFAULTS = {
   google: { voice: 'de-DE-Chirp3-HD-Charon', rate: 1.0 },
   // Iapetus: Erics Wahl (2026-12-28); tempo = Abspieltempo (1.1 = 10 % schneller, Tonhöhe bleibt)
-  gemini: { model: 'gemini-3.8-flash-tts', voice: 'Iapetus', tempo: 1.1, style: 'Ruhig, trocken und höflich, wie ein britischer Butler, aber auf Deutsch. Zügig und flüssig, ohne lange Pausen.' },
+  gemini: { model: 'gemini-3.8-flash-tts', voice: 'Iapetus', tempo: 1.1, style: 'Sprich ruhig, trocken und höflich wie ein britischer Butler, zügig und ohne lange Pausen' },
   // George: warme, ruhige Männerstimme aus der ElevenLabs-Bibliothek; spricht mit eleven_flash_v2_5 auch Deutsch
   elevenlabs: { model: 'eleven_flash_v2_5', voiceId: 'JBFqnCBsd6RMkjVDRZzb' },
 };
@@ -158,6 +158,12 @@ async function google(s, text) {
 // Gemini-Anfrage, die sich bemüht: bei „zu viele Anfragen“ erst das Schwestermodell (gleiche Stimme,
 // eigenes Limit), dann kurz warten und noch einmal. Erst danach gibt sie auf (dann spricht Conrad).
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Gemini-TTS nimmt keine Systemanweisung an; der Stil steht als kurze Anweisung vor dem Text
+// („Sprich …: <Text>“), das Modell liest nur den Text nach dem Doppelpunkt vor.
+function styled(s, text) {
+  return s.style ? `${s.style.replace(/[:.\s]+$/, '')}: ${text}` : text;
+}
+
 async function geminiFetch(s, body, stream) {
   const models = [s.model, ...(s.fallbackModels || ['gemini-3.8-flash-lite-tts'])].filter((m, i, a) => m && a.indexOf(m) === i);
   let last;
@@ -206,13 +212,12 @@ async function geminiFetch(s, body, stream) {
 
 async function gemini(s, text) {
   const body = {
-    contents: [{ role: 'user', parts: [{ text }] }],
+    contents: [{ role: 'user', parts: [{ text: styled(s, text) }] }],
     generationConfig: {
       responseModalities: ['AUDIO'],
       speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: s.voice } } },
     },
   };
-  if (s.style) body.systemInstruction = { parts: [{ text: `Lies den Text des Nutzers wörtlich vor, ohne etwas hinzuzufügen. Sprechweise: ${s.style}` }] };
   const res = await geminiFetch(s, body, false);
   res.clearTimer();
   const j = await res.json();
@@ -252,10 +257,9 @@ async function streamGeminiNow(config, text, { spawnPlayer, leadMs = 0, onFetche
   const s = settings(config, 'gemini');
   if (!s.apiKey) throw new Error('Für Gemini-TTS fehlt der Schlüssel.');
   const body = {
-    contents: [{ role: 'user', parts: [{ text }] }],
+    contents: [{ role: 'user', parts: [{ text: styled(s, text) }] }],
     generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: s.voice } } } },
   };
-  if (s.style) body.systemInstruction = { parts: [{ text: `Lies den Text des Nutzers wörtlich vor, ohne etwas hinzuzufügen. Sprechweise: ${s.style}` }] };
   let res;
   try {
     res = await geminiFetch(s, body, true);
