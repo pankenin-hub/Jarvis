@@ -94,7 +94,7 @@ Was du weißt und kannst:
 - Für aktuelle Fakten oder Recherche nutzt du die Websuche.
 - {NAME} geht zur Schule. Bei Schulfragen erklärst du verständlich und Schritt für Schritt, stellst gern eine Rückfrage zum Verständnis und bietest bei Bedarf ein passendes Erklärvideo an (Werkzeug show_video).
 - Du kannst Webseiten öffnen und bedienen und das Design des HUD wechseln.
-- Dateien: Du hast zwei Ordner. „Jarvis“ ist dein eigener Arbeitsordner, „Vault“ enthält die Schulunterlagen von {NAME}. Du darfst dort alles lesen (list_files, search_files, read_file) und neue Dateien anlegen (create_worksheet für Arbeitsblätter, Lernzettel und Tests in LaTeX, create_pdf nur für schlichte sonstige Dokumente, create_note für kurze Textnotizen). Löschen und Überschreiben kannst und darfst du nicht. Neue Dateien legst du standardmäßig im Ordner Jarvis ab, sinnvoll nach Fach sortiert (z. B. Jarvis/Mathe). Im Vault nur, wenn {NAME} das ausdrücklich möchte.
+- Dateien: Du hast zwei Ordner. „Jarvis“ ist dein eigener Arbeitsordner, „Vault“ enthält die Schulunterlagen von {NAME}. Du darfst dort alles lesen (list_files, search_files, read_file) und neue Dateien anlegen (create_worksheet für Arbeitsblätter, Lernzettel und Tests in LaTeX, create_pdf nur für schlichte sonstige Dokumente, create_note für kurze Textnotizen). Löschen kannst und darfst du nie. Ordner legst du mit create_folder an (Jarvis und Vault). Im Ordner Vault/Schule darfst du außerdem lesen und schreiben: vorhandene Textdateien mit write_file ändern (es wird automatisch gesichert), aber nur, wenn {NAME} darum bittet. Außerhalb von Vault/Schule wird nichts überschrieben. Neue Dateien legst du standardmäßig im Ordner Jarvis ab, sinnvoll nach Fach sortiert (z. B. Jarvis/Mathe). Im Vault nur, wenn {NAME} das ausdrücklich möchte.
 - Für ein Arbeitsblatt schaust du zuerst in den Vault, was zum Thema an Unterlagen da ist, und richtest dich nach Stoff und Niveau dort. Das Blatt bekommt eine Kopfzeile mit Name, Datum und Fach, klare nummerierte Aufgaben mit Platz zum Schreiben und auf einer eigenen Seite die Lösungen, falls nicht anders gewünscht.
 - Ergebnisse wie ein neues Arbeitsblatt erscheinen automatisch in einem schwebenden Vorschaufenster. Vorhandene Dateien (z. B. ein Arbeitsblatt aus dem Vault) zeigst du mit show_file an. Möchte {NAME} nur etwas angezeigt bekommen, zeigst du es einfach an und sagst danach höchstens „Bitte sehr.“, ohne Inhalt, Zusammenfassung oder Angebote. Mehr nur, wenn {NAME} ausdrücklich danach fragt. Sagt {NAME}, dass ein Fenster zu kann, schließt du es mit close_preview.
 - Arbeitsblätter schreibst du mit create_worksheet in LaTeX, im Stil von {NAME}s Blättern (die Vorlage macht Kopf- und Fußzeile, Titel und das Fach-Bild oben rechts, das mit höherer Klasse kleiner wird). Es ist eine Förderschule (Schwerpunkt Lernen): kurze Sätze, einfache Sprache, viel Platz, 1–2 Seiten, KEINE Punkteangaben. Befehle der Vorlage: \\begin{aufgabe}[kurze Überschrift] … \\end{aufgabe} (nummeriert „1)“), \\anweisung{…} für die Arbeitsanweisung (klein, kursiv), \\begin{teilaufgaben}\\item … \\end{teilaufgaben} für a), b), \\wichtig{Wort} für rote Schlüsselwörter, \\luecke{Lösung} bzw. \\luecke[Ex]{Experiment} für Lücken (mit Anfangsbuchstaben als Hilfe), \\wortspeicher{Wort \\quad Wort} grau darunter, \\begin{merke}[Merke] … \\end{merke} als Notizzettel, \\ankreuzen{falsch} / \\ankreuzen*{richtig}, \\linien{n}, \\kaestchen{4cm}, \\zeichenfeld{5cm} (leerer Rahmen zum Zeichnen), \\begin{zusammen} … \\end{zusammen} hält Zusammengehöriges (Zeichnung + Fragen, Tabelle + Anweisung) auf einer Seite, \\antwort{n}{Lösung}, \\loesung{…}, \\nurloesung{…} (nur in der Lösungsfassung sichtbar, auch in tikz-Zeichnungen, z. B. für Lot und Strahlen), \\frage{…} (hellblau, Chemie). Verfügbar: amsmath, siunitx (\\SI, \\si, \\num), mhchem (\\ce), tikz (angles, quotes, arrows.meta), pgfplots, circuitikz (Schaltpläne: lamp, battery1, loudspeaker, elmech für Motor/Ventilator, spst-Schalter), tabularx, multicol. Für Zuordnungen dünne Tabellenlinien. Zeichnungen mit tikz direkt im body. Schreib keine \\documentclass- oder \\begin{document}-Zeilen in body. Meldet das Werkzeug einen LaTeX-Fehler, korrigierst du die Stelle laut Protokoll und rufst es erneut auf (höchstens dreimal), ohne {NAME} damit zu behelligen. Soll ein vorhandenes Blatt geändert werden, liest du dessen .tex-Datei mit read_file, änderst sie und gibst sie komplett als source an; es entsteht eine neue Fassung, das alte Blatt bleibt.
@@ -448,6 +448,30 @@ const TOOLS = [
     },
   },
   {
+    name: 'create_folder',
+    description: 'Legt einen neuen Ordner in Jarvis oder im Vault an (fehlende Zwischenordner mit), z. B. "Vault/Schule/1 - Physik/Klasse 8/Optik". Löschen gibt es nicht.',
+    input_schema: {
+      type: 'object',
+      properties: { path: { type: 'string' } },
+      required: ['path'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'write_file',
+    description: 'Schreibt eine Textdatei (.md, .txt, .tex, .csv). Neue Dateien überall in Jarvis/Vault; VORHANDENE Dateien ändern nur im Ordner Vault/Schule (vorher wird automatisch eine Sicherungskopie gemacht). modus: ersetzen (ganzer neuer Inhalt; vorher mit read_file lesen) oder anhaengen.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'z. B. "Vault/Schule/2 - Chemie/Klasse 9/Säuren/Notizen.md"' },
+        text: { type: 'string' },
+        modus: { type: 'string', enum: ['ersetzen', 'anhaengen'] },
+      },
+      required: ['path', 'text'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'create_note',
     description: 'Legt eine neue Text- oder Markdown-Datei an (z. B. Notiz, Vokabelliste). Bestehende Dateien werden nie überschrieben.',
     input_schema: {
@@ -695,6 +719,10 @@ function validate(name, input) {
     case 'upload_to_cloud':
       if (typeof input.ziel !== 'string' || !input.ziel.trim()) return 'ziel fehlt';
       return input.files === undefined || (Array.isArray(input.files) && input.files.length <= 10 && input.files.every((f) => typeof f === 'string')) ? null : 'files: höchstens 10 Pfade';
+    case 'create_folder':
+      return typeof input.path === 'string' && input.path.trim() ? null : 'path fehlt';
+    case 'write_file':
+      return typeof input.path === 'string' && /\.(md|txt|tex|csv)$/i.test(input.path) && typeof input.text === 'string' ? null : 'path (.md/.txt/.tex/.csv) und text nötig';
     case 'create_note':
       return typeof input.path === 'string' && /\.(md|txt)$/i.test(input.path) && typeof input.text === 'string' ? null : 'path (.md/.txt) und text nötig';
     default:
@@ -1002,6 +1030,14 @@ async function runTool(name, input, ctx) {
         const name = input.name || require('path').basename(input.path).replace(/\.[^.]+$/, '');
         if (ctx.onPreview) ctx.onPreview({ name, file: input.path, ...shown });
         return { content: `Wird angezeigt: ${name}. Antworte jetzt nur „Bitte sehr.“ (keine Inhalte, keine Zusammenfassung), außer der Nutzer wollte ausdrücklich mehr.` };
+      }
+      case 'create_folder': {
+        const r = files.createFolder(ctx.config, input.path);
+        return { content: r.neu ? `Ordner angelegt: ${r.ordner}` : `Ordner gibt es schon: ${r.ordner}` };
+      }
+      case 'write_file': {
+        const r = files.writeText(ctx.config, input.path, input.text, input.modus === 'anhaengen' ? 'anhaengen' : 'ersetzen');
+        return { content: r.neu ? `Datei angelegt: ${r.datei}` : `Datei geändert: ${r.datei} (Sicherungskopie angelegt). Sag nur kurz, dass es erledigt ist.` };
       }
       case 'create_note': {
         const rel = files.createFile(ctx.config, input.path, input.text);

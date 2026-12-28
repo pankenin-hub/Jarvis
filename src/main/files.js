@@ -1,6 +1,8 @@
 // Jarvis' Dateizugriff – nur in festen Ordnern und mit festen Sicherheitsregeln:
 // - lesen: alles in den erlaubten Ordnern (~/Jarvis und der Vault)
 // - anlegen: neue Dateien und Ordner, aber NIE löschen und NIE überschreiben
+// - Ausnahme Vault/Schule (Eric, 2026-12-28): dort auch vorhandene Textdateien ändern; vorher
+//   wird immer eine Sicherungskopie angelegt (~/.local/share/jarvis/sicherungen). Löschen nie.
 // - Limits gegen Endlosschleifen: pro Ordner max. 10 neue Dateien und 10 neue Unterordner,
 //   max. 3 Ebenen unter dem Hauptordner, max. 30 neue Dateien pro Tag
 const fs = require('fs');
@@ -84,11 +86,22 @@ function writeLog(log) {
 const today = () => new Date().toISOString().slice(0, 10);
 
 // Ordner (inkl. fehlender Zwischenordner) anlegen – unter Beachtung der Limits
+// Schreibordner: dort darf Jarvis vorhandene Textdateien ändern, und es sind tiefere Ordner erlaubt
+// (Schule/Fach/Klasse/Thema/…)
+function writeDirs(config) {
+  return ((config.files && config.files.writeDirs) || ['Vault/Schule']).map((r) => resolve(config, r).abs);
+}
+function inWriteDir(config, abs) {
+  return writeDirs(config).some((d) => abs === d || abs.startsWith(d + path.sep));
+}
+const WRITE_DEPTH = 8;
+
 function ensureDir(config, target, log) {
   const { root, abs } = resolve(config, target);
   if (!fs.existsSync(root.dir)) fs.mkdirSync(root.dir, { recursive: true });
   const parts = path.relative(root.dir, abs).split(path.sep).filter(Boolean);
-  if (parts.length > LIMITS.depth) throw new Error(`Höchstens ${LIMITS.depth} Ordner-Ebenen tief erlaubt`);
+  const maxDepth = inWriteDir(config, abs) ? WRITE_DEPTH : LIMITS.depth;
+  if (parts.length > maxDepth) throw new Error(`Höchstens ${maxDepth} Ordner-Ebenen tief erlaubt`);
   let cur = root.dir;
   for (const p of parts) {
     const next = path.join(cur, p);
@@ -121,6 +134,34 @@ function createFile(config, relPath, data) {
   log.files.push({ path: target, day: today() });
   writeLog(log);
   return toRel(config, target);
+}
+
+// Neuen Ordner anlegen (Jarvis oder Vault), mit den üblichen Limits
+function createFolder(config, relPath) {
+  const log = readLog();
+  const { abs } = resolve(config, relPath);
+  const existed = fs.existsSync(abs);
+  const dir = ensureDir(config, relPath, log);
+  writeLog(log);
+  return { ordner: toRel(config, dir), neu: !existed };
+}
+
+// Textdatei in Vault/Schule schreiben: neu anlegen oder vorhandene ändern (ersetzen/anhängen).
+// Vor jeder Änderung eine Sicherungskopie. Außerhalb von Vault/Schule nur neu anlegen.
+const TEXT_EXT = /\.(md|txt|tex|csv)$/i;
+function writeText(config, relPath, text, mode = 'ersetzen') {
+  const { abs } = resolve(config, relPath);
+  if (!TEXT_EXT.test(abs)) throw new Error('Ändern kann ich nur Textdateien (.md, .txt, .tex, .csv).');
+  if (!fs.existsSync(abs)) return { datei: createFile(config, relPath, text), neu: true };
+  if (!inWriteDir(config, abs)) throw new Error('Vorhandene Dateien ändern darf ich nur im Ordner Vault/Schule.');
+  if (fs.statSync(abs).isDirectory()) throw new Error('Das ist ein Ordner, keine Datei.');
+  const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
+  const backup = path.join(os.homedir(), '.local', 'share', 'jarvis', 'sicherungen', stamp.slice(0, 10), `${stamp} ${path.basename(abs)}`);
+  fs.mkdirSync(path.dirname(backup), { recursive: true });
+  fs.copyFileSync(abs, backup);
+  if (mode === 'anhaengen') fs.appendFileSync(abs, (text.startsWith('\n') ? '' : '\n') + text);
+  else fs.writeFileSync(abs, text);
+  return { datei: toRel(config, abs), neu: false, sicherung: backup };
 }
 
 function toRel(config, abs) {
@@ -272,4 +313,4 @@ function absPath(config, rel) {
   return resolve(config, rel).abs;
 }
 
-module.exports = { list, read, search, createFile, createPdf, renderPages, absPath, roots, LIMITS };
+module.exports = { list, read, search, createFile, createFolder, writeText, createPdf, renderPages, absPath, roots, LIMITS };
