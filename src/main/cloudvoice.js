@@ -155,8 +155,56 @@ async function google(s, text) {
   return { data: Buffer.from(j.audioContent, 'base64'), ext: 'mp3' };
 }
 
+// Gemini-Anfrage, die sich bemüht: bei „zu viele Anfragen“ erst das Schwestermodell (gleiche Stimme,
+// eigenes Limit), dann kurz warten und noch einmal. Erst danach gibt sie auf (dann spricht Conrad).
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function geminiFetch(s, body, stream) {
+  const models = [s.model, ...(s.fallbackModels || ['gemini-3.8-flash-lite-tts'])].filter((m, i, a) => m && a.indexOf(m) === i);
+  let last;
+  for (let round = 0; round < 2; round++) {
+    let waitSec = 0;
+    for (const model of models) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 20000);
+        let res;
+        try {
+          res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': s.apiKey }, body: JSON.stringify(body), signal: ctrl.signal });
+        } catch (err) {
+          clearTimeout(t);
+          last = new Error(err.name === 'AbortError' ? 'Zeitüberschreitung' : err.message);
+          break;
+        }
+        if (res.ok) {
+          res.clearTimer = () => clearTimeout(t);
+          res.abort = () => ctrl.abort();
+          if (model !== s.model) console.log(`[Jarvis] Gemini-Stimme über ${model}`);
+          return res;
+        }
+        clearTimeout(t);
+        const txt = (await res.text().catch(() => '')).slice(0, 400).replace(/\s+/g, ' ');
+        last = Object.assign(new Error(`HTTP ${res.status}: ${txt}`), { status: res.status });
+        if (res.status === 400 && body.systemInstruction && attempt === 0) {
+          body = { ...body };
+          delete body.systemInstruction; // Modell nimmt keine Stil-Anweisung an
+          continue;
+        }
+        if (res.status === 429) {
+          const m = txt.match(/retryDelay["':\s]*"?(\d+(?:\.\d+)?)s/i);
+          waitSec = Math.max(waitSec, m ? parseFloat(m[1]) : 3);
+        }
+        break; // nächstes Modell
+      }
+    }
+    if (!last || last.status !== 429 || round === 1) break;
+    if (waitSec > 8) break; // zu lange warten lohnt sich nicht mitten im Gespräch
+    await sleep(waitSec * 1000);
+  }
+  throw last || new Error('Gemini-TTS: keine Antwort');
+}
+
 async function gemini(s, text) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(s.model)}:generateContent`;
   const body = {
     contents: [{ role: 'user', parts: [{ text }] }],
     generationConfig: {
@@ -165,14 +213,8 @@ async function gemini(s, text) {
     },
   };
   if (s.style) body.systemInstruction = { parts: [{ text: `Lies den Text des Nutzers wörtlich vor, ohne etwas hinzuzufügen. Sprechweise: ${s.style}` }] };
-  let res;
-  try {
-    res = await post(url, { 'x-goog-api-key': s.apiKey }, body);
-  } catch (err) {
-    if (err.status !== 400 || !body.systemInstruction) throw err;
-    delete body.systemInstruction; // falls das Modell keine Stil-Anweisung annimmt
-    res = await post(url, { 'x-goog-api-key': s.apiKey }, body);
-  }
+  const res = await geminiFetch(s, body, false);
+  res.clearTimer();
   const j = await res.json();
   const part = (((j.candidates || [])[0] || {}).content || {}).parts || [];
   const inline = part.map((p) => p.inlineData || p.inline_data).find(Boolean);
@@ -209,28 +251,22 @@ function streamGemini(config, text, opts) {
 async function streamGeminiNow(config, text, { spawnPlayer, leadMs = 0, onFetched = () => {} }) {
   const s = settings(config, 'gemini');
   if (!s.apiKey) throw new Error('Für Gemini-TTS fehlt der Schlüssel.');
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(s.model)}:streamGenerateContent?alt=sse`;
   const body = {
     contents: [{ role: 'user', parts: [{ text }] }],
     generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: s.voice } } } },
   };
   if (s.style) body.systemInstruction = { parts: [{ text: `Lies den Text des Nutzers wörtlich vor, ohne etwas hinzuzufügen. Sprechweise: ${s.style}` }] };
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 20000);
   let res;
   try {
-    res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': s.apiKey }, body: JSON.stringify(body), signal: ctrl.signal });
+    res = await geminiFetch(s, body, true);
   } catch (err) {
-    clearTimeout(timer);
-    throw new Error(`Gemini-TTS: ${err.name === 'AbortError' ? 'Zeitüberschreitung' : err.message}`);
-  }
-  if (!res.ok) {
-    clearTimeout(timer);
-    const t = (await res.text().catch(() => '')).slice(0, 400).replace(/\s+/g, ' ');
-    const e = new Error(`Gemini-TTS: HTTP ${res.status} ${t}`);
-    if (res.status === 429) geminiPause(e);
+    const e = new Error(`Gemini-TTS: ${err.message}`);
+    if (err.status === 429) geminiPause(e);
     throw e;
   }
+  const ctrl = { abort: () => res.abort() };
+  const timer = null;
+  res.clearTimer();
   const tempo = Math.min(2, Math.max(0.5, Number(s.tempo) || 1));
   const af = [leadMs > 0 ? `adelay=${leadMs}:all=1` : '', Math.abs(tempo - 1) > 0.01 ? `atempo=${tempo}` : ''].filter(Boolean).join(',');
   const player = spawnPlayer(['-nodisp', '-autoexit', '-loglevel', 'error', '-probesize', '32', '-i', 'pipe:0', ...(af ? ['-af', af] : [])]);

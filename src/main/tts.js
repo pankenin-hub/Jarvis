@@ -353,7 +353,7 @@ function createSpeaker(config, { onStart = () => {} } = {}) {
   // Gemini: erster Satz sofort, danach Sätze zu größeren Stücken bündeln (weniger Anfragen)
   let bundle = '';
   let fed = 0;
-  const BUNDLE = 220;
+  const BUNDLE = 400;
   function feed(sentence) {
     if (v.engine !== 'gemini' || fellBack) return flush(), enqueue(sentence);
     if (fed++ === 0) return enqueue(sentence);
