@@ -36,8 +36,39 @@ function settings(config, engine) {
   return s;
 }
 
+// Google erlaubt für Text-to-Speech auch eine Dienstkonto-Datei (JSON mit private_key)
+const KEYFILE = path.join(os.homedir(), '.config', 'jarvis', 'google-tts.json');
+function keyFile(s) {
+  const f = (s.keyFile || KEYFILE).replace(/^~(?=\/)/, os.homedir());
+  return fs.existsSync(f) ? f : null;
+}
+
 function hasKey(config, engine) {
-  return !CLOUD.has(engine) || !!settings(config, engine).apiKey;
+  if (!CLOUD.has(engine)) return true;
+  const s = settings(config, engine);
+  return !!(s.apiKey || (engine === 'google' && keyFile(s)));
+}
+
+// Zugangs-Token aus der Dienstkonto-Datei (signiertes JWT → OAuth-Token, ca. 1 h gültig)
+let tokenCache = null;
+async function serviceToken(file) {
+  if (tokenCache && tokenCache.file === file && tokenCache.until > Date.now() + 60000) return tokenCache.token;
+  const crypto = require('crypto');
+  const sa = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!sa.private_key || !sa.client_email) throw new Error('Die Google-Schlüsseldatei ist unvollständig (private_key/client_email fehlt).');
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = `${b64({ alg: 'RS256', typ: 'JWT', kid: sa.private_key_id })}.${b64({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/cloud-platform', aud: sa.token_uri || 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 })}`;
+  const sig = crypto.createSign('RSA-SHA256').update(unsigned).sign(sa.private_key).toString('base64url');
+  const res = await fetch(sa.token_uri || 'https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: `grant_type=${encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer')}&assertion=${unsigned}.${sig}`,
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.access_token) throw new Error(`Google-Anmeldung mit der Schlüsseldatei fehlgeschlagen (${j.error_description || j.error || res.status}).`);
+  tokenCache = { file, token: j.access_token, until: Date.now() + (j.expires_in || 3600) * 1000 };
+  return j.access_token;
 }
 
 // ---------- Gewählte Stimme merken (ohne config.json anzufassen) ----------
@@ -104,7 +135,16 @@ function wavFromPcm(pcm, rate = 24000) {
 }
 
 async function google(s, text) {
-  const res = await post(`https://texttospeech.googleapis.com/v1/text:synthesize`, { 'x-goog-api-key': s.apiKey }, {
+  // Dienstkonto-Datei hat Vorrang (der AI-Studio-Schlüssel gilt nur für Gemini)
+  const f = keyFile(s);
+  const auth = f ? { authorization: `Bearer ${await serviceToken(f)}` } : { 'x-goog-api-key': s.apiKey };
+  if (f) {
+    try {
+      const sa = JSON.parse(fs.readFileSync(f, 'utf8'));
+      if (sa.project_id) auth['x-goog-user-project'] = sa.project_id;
+    } catch {}
+  }
+  const res = await post(`https://texttospeech.googleapis.com/v1/text:synthesize`, auth, {
     input: { text },
     voice: { languageCode: 'de-DE', name: s.voice },
     audioConfig: { audioEncoding: 'MP3', speakingRate: s.rate || 1.0 },
@@ -153,7 +193,7 @@ const PROVIDERS = { google, gemini, elevenlabs };
 // Erzeugt die Audiodatei für einen Satz und gibt ihren Pfad zurück
 async function synthesize(config, engine, text, base) {
   const s = settings(config, engine);
-  if (!s.apiKey) throw new Error(`Für ${VOICES[engine].label} fehlt der Schlüssel in config.json.`);
+  if (!hasKey(config, engine)) throw new Error(`Für ${VOICES[engine].label} fehlt der Schlüssel in config.json.`);
   let r;
   try {
     r = await PROVIDERS[engine](s, text);
