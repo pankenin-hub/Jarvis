@@ -8,6 +8,7 @@ const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const cloudvoice = require('./cloudvoice');
 
 const PIPER_DIR = path.join(os.homedir(), '.local', 'share', 'jarvis', 'piper');
 let current = new Set();
@@ -153,6 +154,16 @@ function streamEdge(v, bin, text, lead = 0) {
 // Erzeugt eine WAV-Datei für einen Satz (Edge oder Piper + optional Klang-Effekt)
 async function synthesize(v, piper, text) {
   const base = path.join(os.tmpdir(), `jarvis-tts-${process.pid}-${fileNo++}`);
+  // Online-Stimmen (Google, Gemini, ElevenLabs); bei Fehler Conrad, dann Piper
+  if (cloudvoice.CLOUD.has(v.engine)) {
+    try {
+      return await cloudvoice.synthesize(v._config, v.engine, text, base);
+    } catch (err) {
+      if (err.message === 'abgebrochen') throw err;
+      console.error('[Jarvis] Online-Stimme:', err.message, '– nehme Conrad');
+      v = { ...v, engine: 'edge' };
+    }
+  }
   if (v.engine === 'edge') {
     const bin = edgeCommand(v);
     if (bin) {
@@ -225,14 +236,14 @@ function splitSentences(buf, final) {
 // Sprecher für eine Antwort: push(textStück) beliebig oft, dann end().
 // onStart wird gerufen, wenn der erste Ton läuft; end() löst auf, wenn alles gesprochen ist.
 function createSpeaker(config, { onStart = () => {} } = {}) {
-  const v = config.voice || {};
+  const v = { ...cloudvoice.effective(config), _config: config };
   const enabled = v.enabled !== false;
   const piper = v.engine !== 'espeak' && PLAYERS.length && piperModel(v);
   const edge = v.engine === 'edge' && PLAYERS.length && edgeCommand(v);
   const gen = generation;
   let buf = '';
   let started = false;
-  const usePiper = !!(piper || edge);
+  const usePiper = !!(piper || edge || (cloudvoice.CLOUD.has(v.engine) && PLAYERS.length));
   // Kette: jeder Satz wird sofort erzeugt (parallel), aber der Reihe nach abgespielt
   let playing = Promise.resolve();
 

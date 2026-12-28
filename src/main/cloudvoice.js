@@ -1,0 +1,170 @@
+// Online-Stimmen zum Umschalten: Google Chirp 3 HD, Gemini-TTS und ElevenLabs.
+// Jede liefert pro Satz eine Audiodatei; tts.js erzeugt die Sätze parallel und spielt sie
+// der Reihe nach ab. Klappt eine Online-Stimme nicht, springt Conrad (Edge) bzw. Piper ein.
+// Schlüssel stehen nur in der lokalen config.json (voice.google / voice.gemini / voice.elevenlabs).
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const STATE = path.join(os.homedir(), '.local', 'share', 'jarvis', 'stimme.json');
+
+// Name → Einstellung. „engine“ ist das, was tts.js versteht.
+const VOICES = {
+  conrad: { engine: 'edge', label: 'Conrad (Microsoft, kostenlos)' },
+  thorsten: { engine: 'piper', label: 'Thorsten (lokal, offline)' },
+  google: { engine: 'google', label: 'Google Chirp 3 HD' },
+  gemini: { engine: 'gemini', label: 'Gemini-TTS' },
+  elevenlabs: { engine: 'elevenlabs', label: 'ElevenLabs' },
+};
+const CLOUD = new Set(['google', 'gemini', 'elevenlabs']);
+
+const DEFAULTS = {
+  google: { voice: 'de-DE-Chirp3-HD-Charon', rate: 1.0 },
+  gemini: { model: 'gemini-3.8-flash-tts', voice: 'Charon', style: 'Ruhig, trocken und höflich, wie ein britischer Butler, aber auf Deutsch. Flüssig und nicht zu langsam.' },
+  // George: warme, ruhige Männerstimme aus der ElevenLabs-Bibliothek; spricht mit eleven_flash_v2_5 auch Deutsch
+  elevenlabs: { model: 'eleven_flash_v2_5', voiceId: 'JBFqnCBsd6RMkjVDRZzb' },
+};
+
+function settings(config, engine) {
+  // Schlüssel dürfen unter voice.<name> oder oben in config.json stehen („elevenlabs“, „googleTts“, „geminiTts“)
+  const top = { google: 'googleTts', gemini: 'geminiTts', elevenlabs: 'elevenlabs' }[engine];
+  const v = (config.voice && config.voice[engine]) || {};
+  const s = { ...DEFAULTS[engine], ...(config[top] || {}), ...v };
+  if (!s.apiKey && config[top] && config[top].apiKey) s.apiKey = config[top].apiKey;
+  // Gemini: gleicher Google-AI-Studio-Schlüssel wie für die KI-Bilder
+  if (engine === 'gemini' && !s.apiKey && config.images && config.images.apiKey) s.apiKey = config.images.apiKey;
+  return s;
+}
+
+function hasKey(config, engine) {
+  return !CLOUD.has(engine) || !!settings(config, engine).apiKey;
+}
+
+// ---------- Gewählte Stimme merken (ohne config.json anzufassen) ----------
+function readChoice() {
+  try {
+    return JSON.parse(fs.readFileSync(STATE, 'utf8')).stimme || null;
+  } catch {
+    return null;
+  }
+}
+function setChoice(name) {
+  fs.mkdirSync(path.dirname(STATE), { recursive: true });
+  fs.writeFileSync(STATE, JSON.stringify({ stimme: name, seit: new Date().toISOString() }));
+}
+// Wirksame Stimm-Einstellungen: config.voice, überschrieben durch die per Zuruf gewählte Stimme
+function effective(config) {
+  const v = config.voice || {};
+  const name = readChoice();
+  if (!name || !VOICES[name]) return v;
+  return { ...v, engine: VOICES[name].engine };
+}
+function current(config) {
+  const engine = effective(config).engine;
+  return Object.keys(VOICES).find((k) => VOICES[k].engine === engine) || engine;
+}
+
+// ---------- Abruf ----------
+async function post(url, headers, body, timeout = 20000) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeout);
+  try {
+    const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: ctrl.signal });
+    if (!res.ok) {
+      const txt = (await res.text().catch(() => '')).slice(0, 300);
+      const e = new Error(`HTTP ${res.status}: ${txt.replace(/\s+/g, ' ')}`);
+      e.status = res.status;
+      throw e;
+    }
+    return res;
+  } catch (err) {
+    if (err.name === 'AbortError') throw new Error('Zeitüberschreitung');
+    throw err;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+// 16-bit-PCM (mono) in eine WAV-Datei verpacken
+function wavFromPcm(pcm, rate = 24000) {
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0);
+  h.writeUInt32LE(36 + pcm.length, 4);
+  h.write('WAVEfmt ', 8);
+  h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20);
+  h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(rate, 24);
+  h.writeUInt32LE(rate * 2, 28);
+  h.writeUInt16LE(2, 32);
+  h.writeUInt16LE(16, 34);
+  h.write('data', 36);
+  h.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([h, pcm]);
+}
+
+async function google(s, text) {
+  const res = await post(`https://texttospeech.googleapis.com/v1/text:synthesize`, { 'x-goog-api-key': s.apiKey }, {
+    input: { text },
+    voice: { languageCode: 'de-DE', name: s.voice },
+    audioConfig: { audioEncoding: 'MP3', speakingRate: s.rate || 1.0 },
+  });
+  const j = await res.json();
+  if (!j.audioContent) throw new Error('Google lieferte keinen Ton');
+  return { data: Buffer.from(j.audioContent, 'base64'), ext: 'mp3' };
+}
+
+async function gemini(s, text) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(s.model)}:generateContent`;
+  const body = {
+    contents: [{ role: 'user', parts: [{ text }] }],
+    generationConfig: {
+      responseModalities: ['AUDIO'],
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: s.voice } } },
+    },
+  };
+  if (s.style) body.systemInstruction = { parts: [{ text: `Lies den Text des Nutzers wörtlich vor, ohne etwas hinzuzufügen. Sprechweise: ${s.style}` }] };
+  let res;
+  try {
+    res = await post(url, { 'x-goog-api-key': s.apiKey }, body);
+  } catch (err) {
+    if (err.status !== 400 || !body.systemInstruction) throw err;
+    delete body.systemInstruction; // falls das Modell keine Stil-Anweisung annimmt
+    res = await post(url, { 'x-goog-api-key': s.apiKey }, body);
+  }
+  const j = await res.json();
+  const part = (((j.candidates || [])[0] || {}).content || {}).parts || [];
+  const inline = part.map((p) => p.inlineData || p.inline_data).find(Boolean);
+  if (!inline || !inline.data) throw new Error('Gemini lieferte keinen Ton');
+  const buf = Buffer.from(inline.data, 'base64');
+  if (buf.slice(0, 4).toString() === 'RIFF') return { data: buf, ext: 'wav' };
+  const rate = Number((String(inline.mimeType || inline.mime_type || '').match(/rate=(\d+)/) || [])[1]) || 24000;
+  return { data: wavFromPcm(buf, rate), ext: 'wav' };
+}
+
+async function elevenlabs(s, text) {
+  const url = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(s.voiceId)}?output_format=mp3_44100_128`;
+  const res = await post(url, { 'xi-api-key': s.apiKey, accept: 'audio/mpeg' }, { text, model_id: s.model, language_code: 'de' });
+  return { data: Buffer.from(await res.arrayBuffer()), ext: 'mp3' };
+}
+
+const PROVIDERS = { google, gemini, elevenlabs };
+
+// Erzeugt die Audiodatei für einen Satz und gibt ihren Pfad zurück
+async function synthesize(config, engine, text, base) {
+  const s = settings(config, engine);
+  if (!s.apiKey) throw new Error(`Für ${VOICES[engine].label} fehlt der Schlüssel in config.json.`);
+  let r;
+  try {
+    r = await PROVIDERS[engine](s, text);
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) throw new Error(`${VOICES[engine].label}: Schlüssel ungültig oder Dienst nicht freigeschaltet.`);
+    if (err.status === 429) throw new Error(`${VOICES[engine].label}: Kontingent aufgebraucht oder zu viele Anfragen.`);
+    throw new Error(`${VOICES[engine].label}: ${err.message}`);
+  }
+  const file = `${base}.${r.ext}`;
+  fs.writeFileSync(file, r.data);
+  return file;
+}
+
+module.exports = { VOICES, CLOUD, synthesize, settings, hasKey, effective, current, setChoice, readChoice, wavFromPcm };

@@ -8,6 +8,7 @@ const files = require('./files');
 const latex = require('./latex');
 const printer = require('./printer');
 const bluetooth = require('./bluetooth');
+const cloudvoice = require('./cloudvoice');
 const cloud = require('./cloud');
 const vocab = require('./vocab');
 const costs = require('./costs');
@@ -97,6 +98,7 @@ Was du weißt und kannst:
 - Für ein Arbeitsblatt schaust du zuerst in den Vault, was zum Thema an Unterlagen da ist, und richtest dich nach Stoff und Niveau dort. Das Blatt bekommt eine Kopfzeile mit Name, Datum und Fach, klare nummerierte Aufgaben mit Platz zum Schreiben und auf einer eigenen Seite die Lösungen, falls nicht anders gewünscht.
 - Ergebnisse wie ein neues Arbeitsblatt erscheinen automatisch in einem schwebenden Vorschaufenster. Vorhandene Dateien (z. B. ein Arbeitsblatt aus dem Vault) zeigst du mit show_file an. Möchte {NAME} nur etwas angezeigt bekommen, zeigst du es einfach an und sagst danach höchstens „Bitte sehr.“, ohne Inhalt, Zusammenfassung oder Angebote. Mehr nur, wenn {NAME} ausdrücklich danach fragt. Sagt {NAME}, dass ein Fenster zu kann, schließt du es mit close_preview.
 - Arbeitsblätter schreibst du mit create_worksheet in LaTeX, im Stil von {NAME}s Blättern (die Vorlage macht Kopf- und Fußzeile, Titel und das Fach-Bild oben rechts, das mit höherer Klasse kleiner wird). Es ist eine Förderschule (Schwerpunkt Lernen): kurze Sätze, einfache Sprache, viel Platz, 1–2 Seiten, KEINE Punkteangaben. Befehle der Vorlage: \\begin{aufgabe}[kurze Überschrift] … \\end{aufgabe} (nummeriert „1)“), \\anweisung{…} für die Arbeitsanweisung (klein, kursiv), \\begin{teilaufgaben}\\item … \\end{teilaufgaben} für a), b), \\wichtig{Wort} für rote Schlüsselwörter, \\luecke{Lösung} bzw. \\luecke[Ex]{Experiment} für Lücken (mit Anfangsbuchstaben als Hilfe), \\wortspeicher{Wort \\quad Wort} grau darunter, \\begin{merke}[Merke] … \\end{merke} als Notizzettel, \\ankreuzen{falsch} / \\ankreuzen*{richtig}, \\linien{n}, \\kaestchen{4cm}, \\zeichenfeld{5cm} (leerer Rahmen zum Zeichnen), \\begin{zusammen} … \\end{zusammen} hält Zusammengehöriges (Zeichnung + Fragen, Tabelle + Anweisung) auf einer Seite, \\antwort{n}{Lösung}, \\loesung{…}, \\nurloesung{…} (nur in der Lösungsfassung sichtbar, auch in tikz-Zeichnungen, z. B. für Lot und Strahlen), \\frage{…} (hellblau, Chemie). Verfügbar: amsmath, siunitx (\\SI, \\si, \\num), mhchem (\\ce), tikz (angles, quotes, arrows.meta), pgfplots, circuitikz (Schaltpläne: lamp, battery1, loudspeaker, elmech für Motor/Ventilator, spst-Schalter), tabularx, multicol. Für Zuordnungen dünne Tabellenlinien. Zeichnungen mit tikz direkt im body. Schreib keine \\documentclass- oder \\begin{document}-Zeilen in body. Meldet das Werkzeug einen LaTeX-Fehler, korrigierst du die Stelle laut Protokoll und rufst es erneut auf (höchstens dreimal), ohne {NAME} damit zu behelligen. Soll ein vorhandenes Blatt geändert werden, liest du dessen .tex-Datei mit read_file, änderst sie und gibst sie komplett als source an; es entsteht eine neue Fassung, das alte Blatt bleibt.
+- Stimme: „nimm die Google-/Gemini-/ElevenLabs-Stimme“, „zurück zu Conrad“ → set_voice. Nur auf Zuruf.
 - Lautsprecher: „verbinde dich mit Kilburn“ / „Ton auf Kilburn“ → bluetooth_speaker verbinden; „trenne Kilburn“ → trennen. Nur auf ausdrücklichen Befehl, nie von selbst.
 - Drucken: Sagt {NAME} „druck das“, druckst du mit print_document das gerade gezeigte Dokument (ohne path) sofort, ohne nachzufragen. Nur bei mehr als 5 Kopien fragst du vorher kurz nach. „Mit Lösung“ heißt: das Blatt und die zugehörige „… Lösung.pdf“ drucken. Danach nur kurz „Wird gedruckt.“
 - iCloud: NUR wenn {NAME} ausdrücklich sagt „lad das hoch“ (o. ä.), lädst du mit upload_to_cloud hoch, nie von dir aus. Die iCloud ist wie Vault/Schule aufgebaut: „1 - Physik“, „2 - Chemie“, „3 - Arbeitslehre“, „Englisch“, sonst „4 - Diverses - Unterricht“, darunter „Klasse N“ und Themenordner. Such den passenden Themenordner mit cloud_folders (ähnlichster Name); gibt es keinen, legst du einen sinnvoll benannten an. Zum Arbeitsblatt gehört die Lösung nur, wenn {NAME} das sagt (die .tex-Datei nie). Danach nennst du kurz den Ordner. Meldet das Werkzeug eine abgelaufene Anmeldung, sagst du {NAME} genau, was zu tun ist.
@@ -186,6 +188,18 @@ const TOOLS = [
     input_schema: {
       type: 'object',
       properties: { reason: { type: 'string', description: 'Kurz, warum' } },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'set_voice',
+    description: 'Wechselt Jarvis\' Stimme (nur auf Zuruf, z. B. „nimm die Google-Stimme“, „zurück zu Conrad“). conrad = Microsoft Edge (Standard, kostenlos), thorsten = lokal/offline, google = Google Chirp 3 HD, gemini = Gemini-TTS, elevenlabs = ElevenLabs. Mit status=true nur sagen, welche Stimme aktiv ist und welche eingerichtet sind.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        stimme: { type: 'string', enum: ['conrad', 'thorsten', 'google', 'gemini', 'elevenlabs'] },
+        status: { type: 'boolean' },
+      },
       additionalProperties: false,
     },
   },
@@ -599,6 +613,8 @@ function validate(name, input) {
     }
     case 'think_harder':
       return input.reason === undefined || typeof input.reason === 'string' ? null : 'reason muss Text sein';
+    case 'set_voice':
+      return input.status || Object.keys(cloudvoice.VOICES).includes(input.stimme) ? null : 'stimme ungültig';
     case 'set_theme':
       return ['plasma', 'holo', 'dendrit'].includes(input.theme) ? null : 'theme ungültig';
     case 'spotify':
@@ -833,6 +849,17 @@ async function runTool(name, input, ctx) {
       const chart = { ...input, x: input.x.map(String), series: input.series.map((r) => ({ name: String(r.name || ''), values: r.values })) };
       if (ctx.onPreview) ctx.onPreview({ name: input.title, kind: 'chart', chart });
       return { content: 'Grafik wird angezeigt.' };
+    }
+    case 'set_voice': {
+      const V = cloudvoice.VOICES;
+      if (input.status || !input.stimme) {
+        const list = Object.keys(V).map((k) => `${k}: ${V[k].label}${cloudvoice.hasKey(ctx.config, V[k].engine) ? '' : ' (Schlüssel fehlt)'}`);
+        return { content: `Aktiv: ${cloudvoice.current(ctx.config)}. ${list.join('; ')}` };
+      }
+      const want = V[input.stimme];
+      if (!cloudvoice.hasKey(ctx.config, want.engine)) return { content: `Fehler: Für ${want.label} ist noch kein Schlüssel in config.json eingetragen. Sag das kurz.`, is_error: true };
+      cloudvoice.setChoice(input.stimme);
+      return { content: `Stimme ab der nächsten Antwort: ${want.label}. Sag nur kurz „Stimme gewechselt.“` };
     }
     case 'set_theme':
       ctx.onTheme(input.theme);
