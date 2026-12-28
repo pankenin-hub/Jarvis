@@ -243,7 +243,11 @@ function createSpeaker(config, { onStart = () => {} } = {}) {
   const v = { ...cloudvoice.effective(config), _config: config };
   const enabled = v.enabled !== false;
   const piper = v.engine !== 'espeak' && PLAYERS.length && piperModel(v);
-  const edge = v.engine === 'edge' && PLAYERS.length && edgeCommand(v);
+  const edgeBin = PLAYERS.length && edgeCommand(v);
+  const edge = v.engine === 'edge' && edgeBin;
+  // Gemini: einmal ausgefallen (z. B. Anfragenlimit) → Rest der Antwort mit Conrad, kein Stimmwechsel hin und her
+  let fellBack = false;
+  const gem = () => v.engine === 'gemini' && !fellBack && !(cloudvoice.geminiPaused() && (fellBack = true));
   const gen = generation;
   let buf = '';
   let started = false;
@@ -257,24 +261,26 @@ function createSpeaker(config, { onStart = () => {} } = {}) {
   function enqueue(sentence) {
     if (!enabled || gen !== generation) return;
     // Gemini: läuft gerade nichts, direkt streamen (erster Ton früher); sonst im Voraus erzeugen
-    if (v.engine === 'gemini' && HAS_FFPLAY && PLAYERS.length && pending === 0) {
+    if (gem() && HAS_FFPLAY && PLAYERS.length && pending === 0) {
       pending++;
+      if (!started) {
+        started = true;
+        onStart();
+      }
+      // Sofort anfragen (vor den im Voraus erzeugten Folgestücken), damit der erste Ton schnell kommt
+      const sp = cloudvoice.streamGemini(config, sentence, { leadMs: first(), spawnPlayer: (args) => {
+        const p = spawn('ffplay', args, { stdio: ['pipe', 'ignore', 'pipe'] });
+        current.add(p);
+        ducking.addOwnPid(p.pid);
+        p.on('close', () => current.delete(p));
+        return p;
+      } }).then(() => null, (e) => e);
       playing = playing.then(async () => {
-        if (gen !== generation) return;
-        if (!started) {
-          started = true;
-          onStart();
-        }
-        try {
-          await cloudvoice.streamGemini(config, sentence, { leadMs: first(), spawnPlayer: (args) => {
-            const p = spawn('ffplay', args, { stdio: ['pipe', 'ignore', 'pipe'] });
-            current.add(p);
-            ducking.addOwnPid(p.pid);
-            p.on('close', () => current.delete(p));
-            return p;
-          } });
-        } catch (err) {
+        const err = await sp;
+        if (!err || gen !== generation) return;
+        {
           if (err.message === 'abgebrochen' || gen !== generation) return;
+          fellBack = true;
           if (err.played) return console.error('[Jarvis] Gemini-Stimme:', err.message);
           console.error('[Jarvis] Gemini-Stimme:', err.message, '– nehme Conrad');
           try {
@@ -289,7 +295,8 @@ function createSpeaker(config, { onStart = () => {} } = {}) {
       return;
     }
     // Läuft gerade nichts, wird die Online-Stimme direkt gestreamt; sonst im Voraus geladen
-    if (edge && HAS_FFPLAY && pending === 0) {
+    const conrad = edge || (v.engine === 'gemini' && fellBack && edgeBin);
+    if (conrad && HAS_FFPLAY && pending === 0) {
       pending++;
       playing = playing.then(async () => {
         if (gen !== generation) return;
@@ -298,7 +305,7 @@ function createSpeaker(config, { onStart = () => {} } = {}) {
           onStart();
         }
         try {
-          await streamEdge(v, edge, sentence, first());
+          await streamEdge(v, conrad, sentence, first());
         } catch (err) {
           if (err.message === 'abgebrochen') return;
           if (err.played) return console.error('[Jarvis] Online-Stimme:', err.message);
@@ -314,7 +321,8 @@ function createSpeaker(config, { onStart = () => {} } = {}) {
       return;
     }
     pending++;
-    const fileP = usePiper ? synthesize(v, piper, sentence).catch((err) => err) : Promise.resolve(null);
+    const vv = v.engine === 'gemini' && fellBack ? { ...v, engine: 'edge' } : v;
+    const fileP = usePiper ? synthesize(vv, piper, sentence).catch((err) => err) : Promise.resolve(null);
     playing = playing.then(async () => {
       if (gen !== generation) return;
       const file = await fileP;
@@ -342,6 +350,22 @@ function createSpeaker(config, { onStart = () => {} } = {}) {
       }
     }).finally(() => pending--);
   }
+  // Gemini: erster Satz sofort, danach Sätze zu größeren Stücken bündeln (weniger Anfragen)
+  let bundle = '';
+  let fed = 0;
+  const BUNDLE = 220;
+  function feed(sentence) {
+    if (v.engine !== 'gemini' || fellBack) return flush(), enqueue(sentence);
+    if (fed++ === 0) return enqueue(sentence);
+    bundle = bundle ? `${bundle} ${sentence}` : sentence;
+    if (bundle.length >= BUNDLE) flush();
+  }
+  function flush() {
+    if (!bundle) return;
+    const b = bundle;
+    bundle = '';
+    enqueue(b);
+  }
   const synthesizeFallback = (sentence) => synthesize({ ...v, engine: 'piper' }, piper, sentence);
 
   return {
@@ -349,13 +373,14 @@ function createSpeaker(config, { onStart = () => {} } = {}) {
       buf += text;
       const { sentences, rest } = splitSentences(buf, false);
       buf = rest;
-      sentences.forEach(enqueue);
+      sentences.forEach(feed);
     },
     async end(extra) {
       if (extra) buf += extra;
       const { sentences } = splitSentences(buf, true);
       buf = '';
-      sentences.forEach(enqueue);
+      sentences.forEach(feed);
+      flush();
       await playing;
       return started;
     },

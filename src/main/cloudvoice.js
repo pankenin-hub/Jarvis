@@ -194,7 +194,19 @@ const PROVIDERS = { google, gemini, elevenlabs };
 // Gemini gestreamt: Ton läuft schon, während Google ihn noch erzeugt (kürzere Wartezeit).
 // spawnPlayer(args) startet ffplay (tts.js registriert den Prozess für „Stopp“).
 // Rückgabe-Promise; Fehler bekommt e.played = true, wenn schon Ton zu hören war.
-async function streamGemini(config, text, { spawnPlayer, leadMs = 0 }) {
+function streamGemini(config, text, opts) {
+  if (geminiPaused()) return Promise.reject(new Error('Gemini-TTS: Pause wegen Anfragenlimit'));
+  // Nur die Anfrage belegt die Warteschlange, nicht das Abspielen: sobald Google fertig
+  // geliefert hat, darf der nächste Satz angefragt werden.
+  return new Promise((resolve, reject) => {
+    oneAtATime(() => new Promise((release) => {
+      if (geminiPaused()) { release(); return reject(new Error('Gemini-TTS: Pause wegen Anfragenlimit')); }
+      streamGeminiNow(config, text, { ...opts, onFetched: release }).then(resolve, reject).finally(release);
+    }));
+  });
+}
+
+async function streamGeminiNow(config, text, { spawnPlayer, leadMs = 0, onFetched = () => {} }) {
   const s = settings(config, 'gemini');
   if (!s.apiKey) throw new Error('Für Gemini-TTS fehlt der Schlüssel.');
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(s.model)}:streamGenerateContent?alt=sse`;
@@ -214,8 +226,10 @@ async function streamGemini(config, text, { spawnPlayer, leadMs = 0 }) {
   }
   if (!res.ok) {
     clearTimeout(timer);
-    const t = (await res.text().catch(() => '')).slice(0, 200).replace(/\s+/g, ' ');
-    throw new Error(`Gemini-TTS: HTTP ${res.status} ${t}`);
+    const t = (await res.text().catch(() => '')).slice(0, 400).replace(/\s+/g, ' ');
+    const e = new Error(`Gemini-TTS: HTTP ${res.status} ${t}`);
+    if (res.status === 429) geminiPause(e);
+    throw e;
   }
   const tempo = Math.min(2, Math.max(0.5, Number(s.tempo) || 1));
   const af = [leadMs > 0 ? `adelay=${leadMs}:all=1` : '', Math.abs(tempo - 1) > 0.01 ? `atempo=${tempo}` : ''].filter(Boolean).join(',');
@@ -267,6 +281,7 @@ async function streamGemini(config, text, { spawnPlayer, leadMs = 0 }) {
   } finally {
     clearTimeout(timer);
     player.stdin.end();
+    onFetched();
   }
   if (!bytes) {
     player.kill();
@@ -277,7 +292,33 @@ async function streamGemini(config, text, { spawnPlayer, leadMs = 0 }) {
 }
 
 // Erzeugt die Audiodatei für einen Satz und gibt ihren Pfad zurück
+// Gemini-TTS (Vorschau) hat ein enges Anfragen-pro-Minute-Limit: nur eine Anfrage gleichzeitig,
+// und nach einem 429 eine Pause, in der sofort Conrad einspringt.
+let geminiChain = Promise.resolve();
+let geminiPauseUntil = 0;
+function geminiPaused() { return Date.now() < geminiPauseUntil; }
+function geminiPause(err) {
+  const m = String(err.message || '').match(/retry(?:Delay|-after)?["':\s]*"?(\d+(?:\.\d+)?)s?/i);
+  const sec = m ? Math.min(300, Math.max(5, parseFloat(m[1]))) : 60;
+  geminiPauseUntil = Date.now() + sec * 1000;
+  console.error(`[Jarvis] Gemini-Stimme: zu viele Anfragen, ${Math.round(sec)} s Pause (Conrad springt ein)`);
+}
+function oneAtATime(fn) {
+  const run = geminiChain.then(fn, fn);
+  geminiChain = run.catch(() => {});
+  return run;
+}
+
 async function synthesize(config, engine, text, base) {
+  if (engine === 'gemini') {
+    if (geminiPaused()) throw new Error('Gemini-TTS: Pause wegen Anfragenlimit');
+    return oneAtATime(() => synthesizeNow(config, engine, text, base));
+  }
+  return synthesizeNow(config, engine, text, base);
+}
+
+async function synthesizeNow(config, engine, text, base) {
+  if (engine === 'gemini' && geminiPaused()) throw new Error('Gemini-TTS: Pause wegen Anfragenlimit');
   const s = settings(config, engine);
   if (!hasKey(config, engine)) throw new Error(`Für ${VOICES[engine].label} fehlt der Schlüssel in config.json.`);
   let r;
@@ -285,7 +326,10 @@ async function synthesize(config, engine, text, base) {
     r = await PROVIDERS[engine](s, text);
   } catch (err) {
     if (err.status === 401 || err.status === 403) throw new Error(`${VOICES[engine].label}: Schlüssel ungültig oder Dienst nicht freigeschaltet.`);
-    if (err.status === 429) throw new Error(`${VOICES[engine].label}: Kontingent aufgebraucht oder zu viele Anfragen.`);
+    if (err.status === 429) {
+      if (engine === 'gemini') geminiPause(err);
+      throw new Error(`${VOICES[engine].label}: Kontingent aufgebraucht oder zu viele Anfragen.`);
+    }
     throw new Error(`${VOICES[engine].label}: ${err.message}`);
   }
   const file = `${base}.${r.ext}`;
@@ -304,4 +348,4 @@ async function synthesize(config, engine, text, base) {
   return file;
 }
 
-module.exports = { VOICES, CLOUD, synthesize, streamGemini, settings, hasKey, effective, current, setChoice, readChoice, wavFromPcm };
+module.exports = { VOICES, CLOUD, synthesize, streamGemini, geminiPaused, settings, hasKey, effective, current, setChoice, readChoice, wavFromPcm };
