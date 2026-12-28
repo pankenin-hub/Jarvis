@@ -37,10 +37,10 @@ function settings(config, engine) {
 }
 
 // Google erlaubt für Text-to-Speech auch eine Dienstkonto-Datei (JSON mit private_key)
-const KEYFILE = path.join(os.homedir(), '.config', 'jarvis', 'google-tts.json');
+const KEYFILES = ['google-tts.json', 'google-tts-dienstkonto.json'].map((n) => path.join(os.homedir(), '.config', 'jarvis', n));
 function keyFile(s) {
-  const f = (s.keyFile || KEYFILE).replace(/^~(?=\/)/, os.homedir());
-  return fs.existsSync(f) ? f : null;
+  const list = s.keyFile ? [s.keyFile.replace(/^~(?=\/)/, os.homedir())] : KEYFILES;
+  return list.find((f) => fs.existsSync(f)) || null;
 }
 
 function hasKey(config, engine) {
