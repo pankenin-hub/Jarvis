@@ -252,6 +252,37 @@ function createSpeaker(config, { onStart = () => {} } = {}) {
   const first = () => (leadDone ? 0 : ((leadDone = true), v.leadMs ?? LEAD_MS));
   function enqueue(sentence) {
     if (!enabled || gen !== generation) return;
+    // Gemini: läuft gerade nichts, direkt streamen (erster Ton früher); sonst im Voraus erzeugen
+    if (v.engine === 'gemini' && HAS_FFPLAY && PLAYERS.length && pending === 0) {
+      pending++;
+      playing = playing.then(async () => {
+        if (gen !== generation) return;
+        if (!started) {
+          started = true;
+          onStart();
+        }
+        try {
+          await cloudvoice.streamGemini(config, sentence, { leadMs: first(), spawnPlayer: (args) => {
+            const p = spawn('ffplay', args, { stdio: ['pipe', 'ignore', 'pipe'] });
+            current.add(p);
+            p.on('close', () => current.delete(p));
+            return p;
+          } });
+        } catch (err) {
+          if (err.message === 'abgebrochen' || gen !== generation) return;
+          if (err.played) return console.error('[Jarvis] Gemini-Stimme:', err.message);
+          console.error('[Jarvis] Gemini-Stimme:', err.message, '– nehme Conrad');
+          try {
+            const f = await synthesize({ ...v, engine: 'edge' }, piper, sentence);
+            await play(f);
+            fs.unlink(f, () => {});
+          } catch (e) {
+            if (e.message !== 'abgebrochen') console.error('[Jarvis] Sprachausgabe:', e.message);
+          }
+        }
+      }).finally(() => pending--);
+      return;
+    }
     // Läuft gerade nichts, wird die Online-Stimme direkt gestreamt; sonst im Voraus geladen
     if (edge && HAS_FFPLAY && pending === 0) {
       pending++;

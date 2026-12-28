@@ -191,6 +191,91 @@ async function elevenlabs(s, text) {
 
 const PROVIDERS = { google, gemini, elevenlabs };
 
+// Gemini gestreamt: Ton läuft schon, während Google ihn noch erzeugt (kürzere Wartezeit).
+// spawnPlayer(args) startet ffplay (tts.js registriert den Prozess für „Stopp“).
+// Rückgabe-Promise; Fehler bekommt e.played = true, wenn schon Ton zu hören war.
+async function streamGemini(config, text, { spawnPlayer, leadMs = 0 }) {
+  const s = settings(config, 'gemini');
+  if (!s.apiKey) throw new Error('Für Gemini-TTS fehlt der Schlüssel.');
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(s.model)}:streamGenerateContent?alt=sse`;
+  const body = {
+    contents: [{ role: 'user', parts: [{ text }] }],
+    generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: s.voice } } } },
+  };
+  if (s.style) body.systemInstruction = { parts: [{ text: `Lies den Text des Nutzers wörtlich vor, ohne etwas hinzuzufügen. Sprechweise: ${s.style}` }] };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000);
+  let res;
+  try {
+    res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': s.apiKey }, body: JSON.stringify(body), signal: ctrl.signal });
+  } catch (err) {
+    clearTimeout(timer);
+    throw new Error(`Gemini-TTS: ${err.name === 'AbortError' ? 'Zeitüberschreitung' : err.message}`);
+  }
+  if (!res.ok) {
+    clearTimeout(timer);
+    const t = (await res.text().catch(() => '')).slice(0, 200).replace(/\s+/g, ' ');
+    throw new Error(`Gemini-TTS: HTTP ${res.status} ${t}`);
+  }
+  const tempo = Math.min(2, Math.max(0.5, Number(s.tempo) || 1));
+  const af = [leadMs > 0 ? `adelay=${leadMs}:all=1` : '', Math.abs(tempo - 1) > 0.01 ? `atempo=${tempo}` : ''].filter(Boolean).join(',');
+  const player = spawnPlayer(['-nodisp', '-autoexit', '-loglevel', 'error', '-probesize', '32', '-i', 'pipe:0', ...(af ? ['-af', af] : [])]);
+  let bytes = 0;
+  let header = false;
+  const done = new Promise((resolve, reject) => {
+    player.on('error', reject);
+    player.on('close', (code, signal) => {
+      ctrl.abort();
+      if (signal) return reject(new Error('abgebrochen'));
+      code === 0 ? resolve() : reject(Object.assign(new Error(`ffplay Exit ${code}`), { played: bytes > 0 }));
+    });
+  });
+  player.stdin.on('error', () => {});
+  try {
+    const dec = new TextDecoder();
+    let buf = '';
+    for await (const chunk of res.body) {
+      buf += dec.decode(chunk, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        if (!line.startsWith('data:')) continue;
+        let j;
+        try { j = JSON.parse(line.slice(5)); } catch { continue; }
+        const parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
+        for (const p of parts) {
+          const d = p.inlineData || p.inline_data;
+          if (!d || !d.data) continue;
+          let pcm = Buffer.from(d.data, 'base64');
+          if (pcm.slice(0, 4).toString() === 'RIFF') pcm = pcm.slice(44);
+          if (!header) {
+            const rate = Number((String(d.mimeType || d.mime_type || '').match(/rate=(\d+)/) || [])[1]) || 24000;
+            const h = wavFromPcm(Buffer.alloc(0), rate);
+            h.writeUInt32LE(0xffffffff, 4);
+            h.writeUInt32LE(0xffffffff, 40); // Länge unbekannt (Strom)
+            player.stdin.write(h);
+            header = true;
+          }
+          bytes += pcm.length;
+          player.stdin.write(pcm);
+        }
+      }
+    }
+  } catch (err) {
+    if (err.name !== 'AbortError') console.error('[Jarvis] Gemini-Strom:', err.message);
+  } finally {
+    clearTimeout(timer);
+    player.stdin.end();
+  }
+  if (!bytes) {
+    player.kill();
+    await done.catch(() => {});
+    throw new Error('Gemini-TTS lieferte keinen Ton');
+  }
+  return done;
+}
+
 // Erzeugt die Audiodatei für einen Satz und gibt ihren Pfad zurück
 async function synthesize(config, engine, text, base) {
   const s = settings(config, engine);
@@ -219,4 +304,4 @@ async function synthesize(config, engine, text, base) {
   return file;
 }
 
-module.exports = { VOICES, CLOUD, synthesize, settings, hasKey, effective, current, setChoice, readChoice, wavFromPcm };
+module.exports = { VOICES, CLOUD, synthesize, streamGemini, settings, hasKey, effective, current, setChoice, readChoice, wavFromPcm };
