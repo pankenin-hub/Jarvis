@@ -9,6 +9,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const cloudvoice = require('./cloudvoice');
+const ducking = require('./ducking');
 
 const PIPER_DIR = path.join(os.homedir(), '.local', 'share', 'jarvis', 'piper');
 let current = new Set();
@@ -46,6 +47,7 @@ function run(cmd, args, input) {
   return new Promise((resolve, reject) => {
     const p = spawn(cmd, args, { stdio: [input != null ? 'pipe' : 'ignore', 'ignore', 'pipe'] });
     current.add(p);
+    ducking.addOwnPid(p.pid);
     let err = '';
     p.stderr.on('data', (d) => (err += d));
     p.on('error', reject);
@@ -61,7 +63,8 @@ function run(cmd, args, input) {
 // Abspielen; klappt ein Player nicht (z. B. weil gerade das Audiogerät gewechselt wurde),
 // den nächsten versuchen.
 async function play(file, lead = 0) {
-  if (file.endsWith('.mp3')) {
+  // WAV auch über ffplay: der Abspieler wird beim Leiserstellen anderer Programme sicher als Jarvis erkannt
+  if (file.endsWith('.mp3') || (HAS_FFPLAY && file.endsWith('.wav'))) {
     const t0 = Date.now();
     try {
       return await run('ffplay', [...FFPLAY_ARGS, ...leadArgs(lead), file]);
@@ -126,6 +129,7 @@ function streamEdge(v, bin, text, lead = 0) {
     const out = spawn('ffplay', [...FFPLAY_ARGS, '-f', 'mp3', '-probesize', '32', '-i', 'pipe:0', ...leadArgs(lead)], { stdio: ['pipe', 'ignore', 'pipe'] });
     current.add(src);
     current.add(out);
+    ducking.addOwnPid(out.pid);
     let err = '';
     let srcCode = 0;
     let bytes = 0;
@@ -265,6 +269,7 @@ function createSpeaker(config, { onStart = () => {} } = {}) {
           await cloudvoice.streamGemini(config, sentence, { leadMs: first(), spawnPlayer: (args) => {
             const p = spawn('ffplay', args, { stdio: ['pipe', 'ignore', 'pipe'] });
             current.add(p);
+            ducking.addOwnPid(p.pid);
             p.on('close', () => current.delete(p));
             return p;
           } });

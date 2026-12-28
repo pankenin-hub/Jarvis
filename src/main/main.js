@@ -189,6 +189,7 @@ app.whenReady().then(() => {
         onStart: () => {
           console.log(`[Jarvis] Erster Ton nach ${Date.now() - t0} ms`);
           spotify.duck(true).catch(() => {});
+          ducking.duck('listen', false); // Zuhören ist vorbei, sobald Jarvis spricht
           send('tts:state', true);
         },
       });

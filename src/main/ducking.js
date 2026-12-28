@@ -15,11 +15,19 @@ function pactl(args) {
 function isOwn(p) {
   const name = String(p['application.name'] || '');
   const bin = String(p['application.process.binary'] || '');
+  const node = String(p['node.name'] || p['media.name'] || '');
   const pid = Number(p['application.process.id']);
-  return /^jarvis$/i.test(name) || OWN_PLAYERS.test(bin) || pid === process.pid || ownPids.has(pid);
+  // pw-play setzt weder application.name noch binary, nur node.name
+  return /^jarvis$/i.test(name) || OWN_PLAYERS.test(bin) || /^(pw-play|pw-cat|ffplay|paplay|aplay)\b/i.test(node) || pid === process.pid || ownPids.has(pid);
 }
 let ownPids = new Set();
 function setOwnPids(pids) { ownPids = new Set(pids.map(Number)); }
+// Von Jarvis gestartete Abspieler (Stimme); nach 10 min vergessen
+function addOwnPid(pid) {
+  if (!pid) return;
+  ownPids.add(pid);
+  setTimeout(() => ownPids.delete(pid), 600000).unref();
+}
 
 function volOf(s) {
   const ch = s.volume && Object.values(s.volume)[0];
@@ -95,4 +103,4 @@ function restoreNow() {
   saved = null;
 }
 
-module.exports = { duck, restoreNow, onChange, setOwnPids, isOwn };
+module.exports = { duck, restoreNow, onChange, setOwnPids, addOwnPid, isOwn };
